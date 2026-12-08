@@ -58,6 +58,21 @@ public sealed partial class PageTests(GatewayFixture f)
     }
 
     [Fact]
+    public async Task Api_key_mode_signs_out_locally_and_shows_only_the_key_form()
+    {
+        var browser = await SignInAsync(Agent);
+        var page = await browser.GetStringAsync("/approvals", TestContext.Current.CancellationToken);
+        var res = await browser.PostAsync("/signout", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Token(page),
+        }), TestContext.Current.CancellationToken);
+        Assert.Equal("/signin", res.Headers.Location!.ToString());
+        var signin = await browser.GetStringAsync("/signin", TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("Sign in with Microsoft", signin);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/approvals", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task Pages_need_a_sign_in()
     {
         var anonymous = f.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

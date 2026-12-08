@@ -29,6 +29,12 @@ public interface ICrmAdapter
 
 public sealed record CrmRecord(string Id, string? Url);
 
+/// <summary>
+/// Calling the CRM as this person needs a fresh sign-in (for example, the gateway restarted and lost its
+/// token cache, or consent is missing). Retrying after the person signs in again will work.
+/// </summary>
+public sealed class SignInRequiredException(Exception inner) : Exception("Sign in again to continue.", inner);
+
 /// <summary>The CRM couldn't be reached or refused the call. The message is safe to show.</summary>
 public sealed class CrmUnavailableException(string crm, Exception? inner = null)
     : Exception($"CRM '{crm}' is unavailable.", inner);

@@ -1,13 +1,17 @@
 using Gateway.Auth;
 using Gateway.Domain;
 using Gateway.PendingActions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Gateway.Pages;
 
-public sealed class ApprovalsModel(PendingActionService pending) : PageModel
+public sealed class ApprovalsModel(PendingActionService pending, IConfiguration config) : PageModel
 {
+    private bool Entra => GatewayAuth.EntraEnabled(config);
+
     [BindProperty(SupportsGet = true)] public Guid? Id { get; set; }
     [TempData] public string? Message { get; set; }
     public IReadOnlyList<PendingAction> Actions { get; private set; } = [];
@@ -21,7 +25,14 @@ public sealed class ApprovalsModel(PendingActionService pending) : PageModel
 
     public async Task<IActionResult> OnPostApproveAsync(Guid actionId, CancellationToken ct)
     {
-        Message = await pending.ApproveAsync(actionId, User.ToCaller(), ct) ?? "Approved and written to the CRM.";
+        var problem = await pending.ApproveAsync(actionId, User.ToCaller(), ct);
+        if (problem == PendingActionService.SignInAgain && Entra)
+        {
+            // Sign in with Microsoft again (usually silent), then come back to this action, still pending.
+            Message = "You were signed in again. Approve once more to write the change.";
+            return Challenge(new AuthenticationProperties { RedirectUri = $"/approvals/{actionId}" }, OpenIdConnectDefaults.AuthenticationScheme);
+        }
+        Message = problem ?? "Approved and written to the CRM.";
         return RedirectToPage(new { id = actionId });
     }
 

@@ -3,7 +3,10 @@ using System.Text.Json;
 using Gateway.Crm;
 using Gateway.Crm.InMemory;
 using Gateway.Data;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -54,6 +57,20 @@ public sealed class GatewayFixture : IAsyncLifetime
         b.UseSetting("AzureAd:TenantId", "11111111-1111-1111-1111-111111111111");
         b.UseSetting("AzureAd:ClientId", "22222222-2222-2222-2222-222222222222");
         b.UseSetting("AzureAd:Audience", "api://22222222-2222-2222-2222-222222222222");
+        b.UseSetting("AzureAd:ClientSecret", "test-only");
+        // Static sign-in metadata, so page tests never call Entra.
+        b.ConfigureServices(s => s.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o =>
+        {
+            var metadata = new OpenIdConnectConfiguration
+            {
+                Issuer = "https://login.example/tenant/v2.0",
+                AuthorizationEndpoint = "https://login.example/authorize",
+                TokenEndpoint = "https://login.example/token",
+                EndSessionEndpoint = "https://login.example/logout",
+            };
+            o.Configuration = metadata;
+            o.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata);
+        }));
     });
 
     public async ValueTask DisposeAsync()

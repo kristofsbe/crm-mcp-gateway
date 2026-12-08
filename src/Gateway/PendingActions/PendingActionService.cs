@@ -61,6 +61,9 @@ public sealed class PendingActionService(
     private Task<PendingAction?> FindAsync(Guid id, CancellationToken ct) =>
         db.PendingActions.FirstOrDefaultAsync(a => a.Id == id, ct);
 
+    /// <summary>Returned by <see cref="ApproveAsync"/> when the approver must sign in again; the action stays pending.</summary>
+    public const string SignInAgain = "Your sign-in has expired. Sign in again, then approve once more.";
+
     /// <returns>A message for the approver, or <c>null</c> when the write succeeded.</returns>
     public async Task<string?> ApproveAsync(Guid id, Caller caller, CancellationToken ct)
     {
@@ -89,6 +92,14 @@ public sealed class PendingActionService(
                 ? await adapter.AddNoteAsync(caseId.LocalId, action.Text!, action.Id, CancellationToken.None)
                 : await adapter.AddTaskAsync(caseId.LocalId, action.Subject!, action.DueOn!.Value, action.Id, CancellationToken.None);
             action.MarkExecuted(record.Id, record.Url, clock.GetUtcNow());
+        }
+        catch (Exception e) when (NeedsSignIn(e))
+        {
+            // Nothing was written: give the claim back so the same action can be approved after signing in.
+            action.Release();
+            await db.SaveChangesAsync(CancellationToken.None);
+            await AuditDecisionAsync(caller, "approve_action", id, "error: sign_in_required", action.CaseId, started);
+            return SignInAgain;
         }
         catch (Exception e)
         {
@@ -130,6 +141,15 @@ public sealed class PendingActionService(
             return (null, problem);
         }
         return (action, null);
+    }
+
+    private static bool NeedsSignIn(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+            if (e is SignInRequiredException or Microsoft.Identity.Web.MicrosoftIdentityWebChallengeUserException
+                or Microsoft.Identity.Client.MsalUiRequiredException)
+                return true;
+        return false;
     }
 
     private Task AuditDecisionAsync(Caller caller, string tool, Guid id, string decision, string caseId, long started) =>

@@ -5,6 +5,7 @@ public enum PendingStatus { Pending, Approved, Executed, Rejected, Expired, Fail
 /// <summary>
 /// A proposed write waiting for a human. The rules live here; storage is EF Core.
 /// Pending → Approved → Executed | Failed · Pending → Rejected · Pending → Expired (after 24 h).
+/// Approved → Pending only when the approver has to sign in again before the write can start.
 /// "Approved" is the claim on the write: whoever saves it first is the only one who writes.
 /// </summary>
 public sealed class PendingAction
@@ -71,6 +72,14 @@ public sealed class PendingAction
     public void Reject(DateTimeOffset now) => Move(PendingStatus.Pending, PendingStatus.Rejected, now);
 
     public void Approve(DateTimeOffset now) => Move(PendingStatus.Pending, PendingStatus.Approved, now);
+
+    /// <summary>Gives the claim back when the write couldn't start because the approver must sign in again.</summary>
+    public void Release()
+    {
+        if (Status != PendingStatus.Approved) throw new InvalidOperationException($"Action {Id} is {Status}, not Approved.");
+        Status = PendingStatus.Pending;
+        DecidedAt = null;
+    }
 
     public void MarkExecuted(string recordId, string? recordUrl, DateTimeOffset now)
     {

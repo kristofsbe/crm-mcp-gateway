@@ -27,7 +27,8 @@ fi
 
 echo "Creating crm-mcp-gateway in tenant ${TENANT_ID:0:8}…"
 API_APP_ID="$(az ad app create --display-name crm-mcp-gateway --sign-in-audience AzureADMyOrg \
-  --web-redirect-uris $(printf '%s\n' "$BASE_URL/signin-oidc" "http://localhost:8300/signin-oidc" | sort -u) \
+  --web-redirect-uris $(printf '%s\n' "$BASE_URL/signin-oidc" "http://localhost:8300/signin-oidc" \
+      "$BASE_URL/signout-callback-oidc" "http://localhost:8300/signout-callback-oidc" | sort -u) \
   --enable-id-token-issuance true --query appId -o tsv)"
 API_OBJECT_ID="$(az ad app show --id "$API_APP_ID" --query id -o tsv)"
 
@@ -64,7 +65,7 @@ API_SECRET="$(az ad app credential reset --id "$API_APP_ID" --display-name gatew
 
 echo "Creating crm-mcp-gateway-client…"
 CLIENT_APP_ID="$(az ad app create --display-name crm-mcp-gateway-client --sign-in-audience AzureADMyOrg \
-  --public-client-redirect-uris "http://localhost" "http://localhost:33418" --is-fallback-public-client true \
+  --public-client-redirect-uris "http://localhost" "http://localhost:33418/callback" --is-fallback-public-client true \
   --query appId -o tsv)"
 CLIENT_OBJECT_ID="$(az ad app show --id "$CLIENT_APP_ID" --query id -o tsv)"
 az rest --method PATCH --uri "https://graph.microsoft.com/v1.0/applications/$CLIENT_OBJECT_ID" --headers Content-Type=application/json --body "{

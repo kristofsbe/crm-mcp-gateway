@@ -108,9 +108,13 @@ public static class CrmSetup
                 {
                     return await tokens.GetAccessTokenForUserAsync([resource + "/user_impersonation"], authenticationScheme: scheme, user: context.User);
                 }
+                catch (Exception e) when (e is MicrosoftIdentityWebChallengeUserException or MsalUiRequiredException)
+                {
+                    throw new SignInRequiredException(e); // e.g. the token cache was lost on restart
+                }
                 catch (MsalException e)
                 {
-                    throw new CrmUnavailableException("d365", e); // e.g. consent missing, or token cache lost on restart
+                    throw new CrmUnavailableException("d365", e);
                 }
             }
             if (allowApp) return await AppToken(resource);

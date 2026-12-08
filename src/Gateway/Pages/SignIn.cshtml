@@ -2,11 +2,21 @@
 @model SignInModel
 @{ ViewData["Title"] = "Sign in"; }
 <h1>Sign in</h1>
-<p class="muted">Sign in with your API key, the same one your AI assistant uses.</p>
-<form method="post" class="card narrow">
-    <label for="key">API key</label>
-    <input id="key" name="key" type="password" autocomplete="off" autofocus required>
-    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
-    @if (Model.Error is not null) { <p class="error">@Model.Error</p> }
-    <button type="submit">Sign in</button>
-</form>
+@if (Model.SignedOut) { <p class="flash">You are signed out.</p> }
+@if (Model.Entra)
+{
+    <p class="muted">Sign in with your Microsoft work account. Your roles come from Entra ID.</p>
+    <form method="post" asp-page-handler="Microsoft" class="card narrow">
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+        <button type="submit">Sign in with Microsoft</button>
+    </form>
+    <details class="muted">
+        <summary>Use a demo API key instead</summary>
+        <partial name="_ApiKeyForm" model="Model" />
+    </details>
+}
+else
+{
+    <p class="muted">Sign in with your API key, the same one your AI assistant uses.</p>
+    <partial name="_ApiKeyForm" model="Model" />
+}

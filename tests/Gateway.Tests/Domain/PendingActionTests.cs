@@ -69,4 +69,16 @@ public class PendingActionTests
         Assert.Equal("CRM unavailable", f.Error);
         Assert.Throws<InvalidOperationException>(() => f.MarkExpired(Now));
     }
+
+    [Fact]
+    public void A_claim_can_be_released_when_the_approver_must_sign_in_again()
+    {
+        var a = NewAction();
+        Assert.Throws<InvalidOperationException>(() => a.Release()); // only an approved claim
+        a.Approve(Now);
+        a.Release();
+        Assert.Equal(PendingStatus.Pending, a.Status);
+        Assert.Null(a.DecidedAt);
+        Assert.Null(a.CannotDecide(Lien, Now)); // can be approved again
+    }
 }
