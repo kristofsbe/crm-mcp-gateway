@@ -17,7 +17,8 @@
             on <strong>@a.CaseNumber</strong> · @a.CaseTitle
         </div>
         <dl>
-            <dt>Customer</dt><dd>@a.CustomerName <span class="muted">(@a.CaseId)</span></dd>
+            <dt>Customer</dt><dd>@a.CustomerName</dd>
+            <dt>Case id</dt><dd class="muted small">@a.CaseId</dd>
             @if (a.Kind == WriteKind.Note)
             {
                 <dt>Note</dt><dd><pre>@a.Text</pre></dd>

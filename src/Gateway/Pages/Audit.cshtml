@@ -27,11 +27,17 @@
         <tr class="@(e.Decision == "allowed" || e.Decision == "pending" ? "" : "denied")">
             <td class="nowrap">@e.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
             <td>@e.UserId</td>
-            <td><code>@e.Tool</code></td>
+            <td class="nowrap"><code>@e.Tool</code></td>
             <td>@e.Crm</td>
             <td>@e.Decision</td>
             <td><code class="small">@e.Arguments</code></td>
-            <td class="small fields">@e.ResultFields.Replace(",", ", ")</td>
+            <td class="small fields">
+                @if (e.ResultFields.Length > 0)
+                {
+                    var fields = e.ResultFields.Split(',');
+                    <details><summary>@fields.Length fields</summary>@string.Join(", ", fields)</details>
+                }
+            </td>
             <td class="num">@e.LatencyMs</td>
             <td class="small muted">@e.CorrelationId[..Math.Min(8, e.CorrelationId.Length)]</td>
         </tr>

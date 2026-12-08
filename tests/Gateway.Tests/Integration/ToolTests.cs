@@ -101,7 +101,7 @@ public sealed class ToolTests(GatewayFixture f)
 
         var entry = await f.WithDbAsync(db => db.Audit.OrderByDescending(a => a.Id).FirstAsync(a => a.UserId == "noor.elhadi"));
         Assert.Equal("propose_note", entry.Tool);
-        Assert.StartsWith("denied: denied:", entry.Decision);
+        Assert.Equal("denied: propose_note requires the Cases.ProposeWrite role.", entry.Decision);
         Assert.Equal("d365", entry.Crm);
     }
 

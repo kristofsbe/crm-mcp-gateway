@@ -44,7 +44,7 @@ public sealed class ToolRunner(GatewayDb db, CrmRouter crm, AuditLog audit, IHtt
         if (decision is Denied denied)
         {
             result = Error(denied.Code, denied.Reason);
-            outcome = $"denied: {denied.Code.ToWire()}: {denied.Reason}";
+            outcome = denied.Code == ErrorCode.Denied ? $"denied: {denied.Reason}" : $"denied: {denied.Code.ToWire()}: {denied.Reason}";
         }
         else
         {

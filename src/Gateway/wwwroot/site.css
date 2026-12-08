@@ -37,5 +37,8 @@ tr.denied td { background: #fef3f2; }
 tr.denied td:nth-child(5) { color: var(--bad); font-weight: 600; }
 .num { text-align: right; }
 .nowrap { white-space: nowrap; }
-.fields { max-width: 22rem; color: var(--muted); }
+.fields { max-width: 16rem; color: var(--muted); }
+td:nth-child(5) { max-width: 16rem; }
+td:nth-child(6) { min-width: 24rem; max-width: 30rem; }
+summary { cursor: pointer; }
 code { font-size: .8rem; word-break: break-word; }

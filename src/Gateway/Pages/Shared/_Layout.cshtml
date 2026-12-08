@@ -15,7 +15,7 @@
     </nav>
     @if (User.Identity?.IsAuthenticated == true)
     {
-        <form method="post" action="/signout" class="who">
+        <form method="post" asp-page="/SignOut" class="who">
             <span>@User.Identity.Name</span>
             <button type="submit" class="link">Sign out</button>
         </form>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Gateway.Crm;
 using Gateway.Data;
 using Gateway.Domain;
@@ -63,7 +64,8 @@ public sealed class PendingActionService(
     /// <returns>A message for the approver, or <c>null</c> when the write succeeded.</returns>
     public async Task<string?> ApproveAsync(Guid id, Caller caller, CancellationToken ct)
     {
-        var (action, problem) = await LoadForDecisionAsync(id, caller, "approve_action", ct);
+        var started = Stopwatch.GetTimestamp();
+        var (action, problem) = await LoadForDecisionAsync(id, caller, "approve_action", started, ct);
         if (action is null) return problem;
 
         var now = clock.GetUtcNow();
@@ -74,7 +76,7 @@ public sealed class PendingActionService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            await AuditDecisionAsync(caller, "approve_action", id, "denied: already being handled", action.CaseId, ct);
+            await AuditDecisionAsync(caller, "approve_action", id, "denied: already being handled", action.CaseId, started, ct);
             return "This action is already being handled.";
         }
 
@@ -94,22 +96,23 @@ public sealed class PendingActionService(
         }
         await db.SaveChangesAsync(CancellationToken.None);
         await AuditDecisionAsync(caller, "approve_action", id,
-            action.Status == PendingStatus.Executed ? "allowed" : "error: crm_unavailable", action.CaseId, ct);
+            action.Status == PendingStatus.Executed ? "allowed" : "error: crm_unavailable", action.CaseId, started, ct);
         return action.Status == PendingStatus.Executed ? null : action.Error;
     }
 
     public async Task<string?> RejectAsync(Guid id, Caller caller, CancellationToken ct)
     {
-        var (action, problem) = await LoadForDecisionAsync(id, caller, "reject_action", ct);
+        var started = Stopwatch.GetTimestamp();
+        var (action, problem) = await LoadForDecisionAsync(id, caller, "reject_action", started, ct);
         if (action is null) return problem;
         action.Reject(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        await AuditDecisionAsync(caller, "reject_action", id, "allowed", action.CaseId, ct);
+        await AuditDecisionAsync(caller, "reject_action", id, "allowed", action.CaseId, started, ct);
         return null;
     }
 
     private async Task<(PendingAction? Action, string? Problem)> LoadForDecisionAsync(
-        Guid id, Caller caller, string tool, CancellationToken ct)
+        Guid id, Caller caller, string tool, long started, CancellationToken ct)
     {
         var action = await FindAsync(id, ct);
         if (action is null) return (null, "Action not found.");
@@ -122,13 +125,13 @@ public sealed class PendingActionService(
         }
         if (action.CannotDecide(caller, now) is { } problem)
         {
-            await AuditDecisionAsync(caller, tool, id, $"denied: {problem}", action.CaseId, ct);
+            await AuditDecisionAsync(caller, tool, id, $"denied: {problem}", action.CaseId, started, ct);
             return (null, problem);
         }
         return (action, null);
     }
 
-    private Task AuditDecisionAsync(Caller caller, string tool, Guid id, string decision, string caseId, CancellationToken ct) =>
+    private Task AuditDecisionAsync(Caller caller, string tool, Guid id, string decision, string caseId, long started, CancellationToken ct) =>
         audit.WriteAsync(caller, tool, new { ActionId = id }, "", decision,
-            CrmId.TryParse(caseId, out var c) ? c.Crm : null, TimeSpan.Zero, ct);
+            CrmId.TryParse(caseId, out var c) ? c.Crm : null, Stopwatch.GetElapsedTime(started), ct);
 }
