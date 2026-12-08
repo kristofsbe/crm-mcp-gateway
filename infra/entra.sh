@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates the two Entra app registrations for crm-mcp-gateway. Run it yourself after
-# `az login --use-device-code` (sign in with the Customer Service trial tenant's admin account).
+# `az login --allow-no-subscriptions` in a browser, signed in with the Customer Service trial tenant's
+# admin account (the --use-device-code variant may be blocked by the tenant's security defaults).
 # It prints the values to put in configuration; it never grants admin consent.
 #
 #   ./infra/entra.sh [public-base-url]     # default http://localhost:8300
@@ -13,7 +14,7 @@ set -euo pipefail
 
 BASE_URL="${1:-http://localhost:8300}"
 TENANT_ID="$(az account show --query tenantId -o tsv)"
-uuid() { cat /proc/sys/kernel/random/uuid; }
+uuid() { if [ -r /proc/sys/kernel/random/uuid ]; then cat /proc/sys/kernel/random/uuid; else uuidgen | tr '[:upper:]' '[:lower:]'; fi; }
 
 DYNAMICS_CRM="00000007-0000-0000-c000-000000000000"                # Dataverse (Dynamics CRM) resource
 DYNAMICS_USER_IMPERSONATION="78ce3f0f-a1ce-49c2-8cde-64b5c0896db4" # its user_impersonation scope
@@ -26,7 +27,7 @@ fi
 
 echo "Creating crm-mcp-gateway in tenant ${TENANT_ID:0:8}…"
 API_APP_ID="$(az ad app create --display-name crm-mcp-gateway --sign-in-audience AzureADMyOrg \
-  --web-redirect-uris "$BASE_URL/signin-oidc" "http://localhost:8300/signin-oidc" \
+  --web-redirect-uris $(printf '%s\n' "$BASE_URL/signin-oidc" "http://localhost:8300/signin-oidc" | sort -u) \
   --enable-id-token-issuance true --query appId -o tsv)"
 API_OBJECT_ID="$(az ad app show --id "$API_APP_ID" --query id -o tsv)"
 

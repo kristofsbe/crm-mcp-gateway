@@ -41,7 +41,8 @@ it can't use the shared `ai-demos-crm` app; its values are named `GATEWAY_ENTRA_
 
 Repo-specific steps (after the shared trial setup):
 
-1. `az login --use-device-code` (the trial tenant's admin), then `./infra/entra.sh`. This creates
+1. `az login --allow-no-subscriptions` in a browser as the trial tenant's admin (the `--use-device-code` variant
+   may be blocked by the tenant's security defaults), then `./infra/entra.sh`. This creates
    `crm-mcp-gateway` (API, app roles, Dynamics `user_impersonation`) and `crm-mcp-gateway-client`, and writes the
    `GATEWAY_ENTRA_*` values to the `.env`.
 2. Entra admin center: assign yourself the four app roles on *crm-mcp-gateway*, and **grant admin consent** for
