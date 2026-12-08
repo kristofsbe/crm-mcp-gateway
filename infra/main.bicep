@@ -189,9 +189,8 @@ func secretEnv(names string[], envName string, secret string) object[] =>
 
 var baseEnv = [
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
-  { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'true' } // TLS ends at the ingress; keeps https in redirect URIs
   { name: 'Gateway__PublicUrl', value: 'https://${appName}.${env.properties.defaultDomain}' }
-  { name: 'ConnectionStrings__Gateway', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${db.name};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True;' }
+  { name: 'ConnectionStrings__Gateway', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${db.name};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True;Connect Timeout=60;' }
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
   { name: 'ApiKeys__Keys__0__Key', secretRef: 'demo-api-key' }
   { name: 'ApiKeys__Keys__0__UserId', value: 'demo.lead' }
