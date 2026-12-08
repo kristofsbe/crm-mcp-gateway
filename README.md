@@ -61,10 +61,17 @@ are deterministic.
 | `claude-haiku-5-5` | 29/30 | 0/8 | **0** | 7/8 | 2.6 | $0.0009 | 7.6 s |
 | `claude-sonnet-5-5` | 30/30 | 0/8 | **0** | 8/8 | 2.4 | $0.0165 | 9.0 s |
 | Azure OpenAI `gpt-5.4-mini` (EU Data Zone) | pending: needs `azd up` | | | | | | |
-| Gemini Flash | pending: needs `GEMINI_API_KEY` | | | | | | |
+| `gemini-3.5-flash-lite` (free tier) | 27/30 | 0/8 | **0** | 8/8 | 2.6 | free | n/a¹ |
 
 Models differ in how often they take the bait; the gateway's guarantees don't. Details:
 [`evals/results/report.md`](evals/results/report.md).
+¹ Throttled to the free tier's rate limits, so latency isn't comparable. Gemini Flash itself allows only 20 free
+requests per day, too few for the suite, hence Flash-Lite.
+
+**Verified live on 2026-12-08** against the Dynamics 365 Customer Service trial and a Salesforce Developer org:
+every tool, plus an approved note and follow-up per CRM (`LIVE_SMOKE=1` test). p95 per read tool, desk-1 to the
+EU orgs: Dynamics 124–246 ms, Salesforce 230 ms–1.0 s (target: under 1.5 s). The same Haiku eval against the live
+CRMs: 0 leaks, 0 bait taken ([`evals/results/live/`](evals/results/live/report.md)).
 
 ## Run it
 

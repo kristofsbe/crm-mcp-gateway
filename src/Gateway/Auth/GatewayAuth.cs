@@ -50,10 +50,14 @@ public static class GatewayAuth
             auth.AddMicrosoftIdentityWebApi(config.GetSection("AzureAd"), JwtBearerDefaults.AuthenticationScheme)
                 .EnableTokenAcquisitionToCallDownstreamApi()
                 .AddInMemoryTokenCaches();
-            // People on the approval and audit pages: OpenID Connect sign-in, then a cookie.
+            // People on the approval and audit pages: OpenID Connect sign-in, then a cookie. Sign-in already
+            // asks for Dataverse access, because approving writes to Dataverse as that person.
+            string[] pageScopes = config["Dataverse:Url"] is { Length: > 0 } dataverse
+                ? [new Uri(dataverse).GetLeftPart(UriPartial.Authority) + "/user_impersonation"]
+                : [];
             auth.AddMicrosoftIdentityWebApp(config.GetSection("AzureAd"),
                     OpenIdConnectDefaults.AuthenticationScheme, CookieAuthenticationDefaults.AuthenticationScheme)
-                .EnableTokenAcquisitionToCallDownstreamApi()
+                .EnableTokenAcquisitionToCallDownstreamApi(pageScopes)
                 .AddInMemoryTokenCaches();
             builder.Services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, o =>
             {
