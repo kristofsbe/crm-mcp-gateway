@@ -71,6 +71,9 @@ public static class GatewayAuth
                 var tenant = config["AzureAd:TenantId"];
                 o.ResourceMetadata = new ProtectedResourceMetadata
                 {
+                    // Entra v2 rejects a resource parameter (RFC 8707) that differs from the scopes' audience
+                    // (AADSTS9010010), so name the app ID URI rather than this server's URL.
+                    Resource = $"api://{config["AzureAd:ClientId"]}",
                     AuthorizationServers = { $"https://login.microsoftonline.com/{tenant}/v2.0" },
                     ScopesSupported = { $"api://{config["AzureAd:ClientId"]}/Cases.Access" },
                     ResourceName = "Calora CRM gateway",

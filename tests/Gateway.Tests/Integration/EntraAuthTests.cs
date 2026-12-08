@@ -27,6 +27,9 @@ public sealed class EntraAuthTests(GatewayFixture f)
             metadata.GetProperty("authorization_servers")[0].GetString());
         Assert.Equal("api://22222222-2222-2222-2222-222222222222/Cases.Access",
             metadata.GetProperty("scopes_supported")[0].GetString());
+        // The resource must be the scopes' audience, not this server's URL, or Entra v2 refuses the
+        // token request (AADSTS9010010).
+        Assert.Equal("api://22222222-2222-2222-2222-222222222222", metadata.GetProperty("resource").GetString());
     }
 
     [Fact]
