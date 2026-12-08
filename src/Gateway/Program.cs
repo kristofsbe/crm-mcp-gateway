@@ -1,7 +1,5 @@
+using Gateway;
 using Gateway.Auth;
-using Gateway.Crm;
-using Gateway.Crm.InMemory;
-using Gateway.Crm.SeedData;
 using Gateway.Data;
 using Gateway.Domain;
 using Gateway.PendingActions;
@@ -11,11 +9,11 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
-// --- CRMs: the in-memory demo CRM, posing as both Dynamics 365 and Salesforce.
-var seed = SeedSet.Load();
-builder.Services.AddSingleton<ICrmAdapter>(new InMemoryCrm("d365", seed.For("d365")));
-builder.Services.AddSingleton<ICrmAdapter>(new InMemoryCrm("sf", seed.For("sf")));
-builder.Services.AddSingleton<CrmRouter>();
+if (args is ["seed" or "unseed", ..])
+    return await CrmSetup.RunSeedCommandAsync(args, builder.Configuration);
+
+// --- CRMs: live Dataverse and Salesforce when configured, the in-memory demo CRM otherwise.
+builder.AddCrms();
 
 // --- Storage: pending actions and the audit log.
 builder.Services.AddDbContext<GatewayDb>((sp, o) => o.UseSqlServer(
@@ -55,6 +53,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapMcp("/mcp").RequireAuthorization();
 app.MapRazorPages();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 public partial class Program;
