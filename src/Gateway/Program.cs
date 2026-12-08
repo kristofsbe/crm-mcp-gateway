@@ -4,6 +4,8 @@ using Gateway.Data;
 using Gateway.Domain;
 using Gateway.PendingActions;
 using Gateway.Tools;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -34,6 +36,18 @@ builder.Services.AddMcpServer(o => o.ServerInstructions = CaseTools.ServerInstru
     .WithHttpTransport(o => o.Stateless = true)
     .WithTools<CaseTools>();
 
+// --- Tracing: Application Insights in Azure (locally, logs go to the console).
+if (!string.IsNullOrEmpty(config["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+
+// Container Apps terminates TLS; trust its forwarded scheme so sign-in redirects use https.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AuthorizePage("/Approvals", "Approver");
@@ -45,6 +59,7 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<GatewayDb>().Database.EnsureCreatedAsync();
 
+app.UseForwardedHeaders();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
