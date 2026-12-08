@@ -6,16 +6,89 @@ using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.PowerPlatform.Dataverse.Client.Utils;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
 
 namespace Gateway.Crm.Dataverse;
 
 public sealed partial class DataverseAdapter
 {
+    // ---- Schema: the shared Calora publisher, this demo's own solution, and the shared cal_vulnerable column.
+    // support-triage normally creates the publisher and the column first; this only fills in what's missing.
+
+    public const string PublisherName = "calora";
+    public const string SolutionName = "CrmMcpGateway";
+
+    public async Task EnsureSchemaAsync(CancellationToken ct)
+    {
+        var publisher = (await RetrieveAsync(ByName("publisher", "uniquename", PublisherName, "customizationprefix"), ct)).FirstOrDefault();
+        Guid publisherId;
+        if (publisher is null)
+        {
+            publisherId = await Guard(() => Service.CreateAsync(new Entity("publisher")
+            {
+                ["uniquename"] = PublisherName,
+                ["friendlyname"] = "Calora (demo)",
+                ["customizationprefix"] = "cal",
+                ["customizationoptionvalueprefix"] = 10000,
+            }, ct));
+        }
+        else if (publisher.GetAttributeValue<string>("customizationprefix") != "cal")
+        {
+            throw new InvalidOperationException($"Publisher '{PublisherName}' exists with another prefix; expected 'cal'.");
+        }
+        else
+        {
+            publisherId = publisher.Id;
+        }
+
+        if ((await RetrieveAsync(ByName("solution", "uniquename", SolutionName), ct)).Count == 0)
+        {
+            await Guard(() => Service.CreateAsync(new Entity("solution")
+            {
+                ["uniquename"] = SolutionName,
+                ["friendlyname"] = "CRM MCP Gateway",
+                ["version"] = "1.0.0.0",
+                ["publisherid"] = new EntityReference("publisher", publisherId),
+            }, ct));
+        }
+
+        try
+        {
+            await Guard(() => Service.ExecuteAsync(new RetrieveAttributeRequest { EntityLogicalName = "contact", LogicalName = "cal_vulnerable" }, ct));
+        }
+        catch (Exception e) when (HasCode(e, NotFound))
+        {
+            await Guard(() => Service.ExecuteAsync(new CreateAttributeRequest
+            {
+                EntityName = "contact",
+                SolutionUniqueName = SolutionName,
+                Attribute = new BooleanAttributeMetadata
+                {
+                    SchemaName = "cal_Vulnerable",
+                    DisplayName = new Label("Vulnerable", 1033),
+                    Description = new Label("Needs priority service (e.g. elderly, medical equipment at home).", 1033),
+                    RequiredLevel = new AttributeRequiredLevelManagedProperty(AttributeRequiredLevel.None),
+                    DefaultValue = false,
+                    OptionSet = new BooleanOptionSetMetadata(
+                        new OptionMetadata(new Label("Yes", 1033), 1), new OptionMetadata(new Label("No", 1033), 0)),
+                },
+            }, ct));
+        }
+    }
+
+    private static QueryExpression ByName(string entity, string attribute, string value, params string[] columns)
+    {
+        var query = new QueryExpression(entity) { ColumnSet = new ColumnSet(columns), TopCount = 1 };
+        query.Criteria.AddCondition(attribute, ConditionOperator.Equal, value);
+        return query;
+    }
+
     // ---- Seeding: deterministic IDs, so seeding twice updates instead of duplicating ----
 
     public async Task<SeedReport> SeedAsync(SeedSet seed, CancellationToken ct)
     {
+        await EnsureSchemaAsync(ct);
         seed = seed.For(Prefix);
         int created = 0, updated = 0;
         async Task Upsert(Entity e)

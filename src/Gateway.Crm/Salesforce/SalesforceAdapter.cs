@@ -9,7 +9,7 @@ namespace Gateway.Crm.Salesforce;
 public sealed class SalesforceOptions
 {
     /// <summary>The org's My Domain URL, for example <c>https://xyz.my.salesforce.com</c>.</summary>
-    public string LoginUrl { get; set; } = "";
+    public string InstanceUrl { get; set; } = "";
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
     /// <summary>The REST API version (v68.0 = Winter '27).</summary>
@@ -172,10 +172,10 @@ public sealed partial class SalesforceAdapter(HttpClient http, SalesforceOptions
         return (await ReadAsync<SaveResult>(response, ct)).Id;
     }
 
-    /// <remarks>The URL sets Seed_Id__c, so the body must not repeat it.</remarks>
+    /// <remarks>The URL sets Gateway_Seed_Id__c, so the body must not repeat it.</remarks>
     private async Task<SaveResult> UpsertAsync(string sobject, string seedId, object body, CancellationToken ct)
     {
-        using var response = await SendAsync(HttpMethod.Patch, $"/sobjects/{sobject}/Seed_Id__c/{Uri.EscapeDataString(seedId)}", body, ct);
+        using var response = await SendAsync(HttpMethod.Patch, $"/sobjects/{sobject}/Gateway_Seed_Id__c/{Uri.EscapeDataString(seedId)}", body, ct);
         return await ReadAsync<SaveResult>(response, ct);
     }
 
@@ -213,7 +213,7 @@ public sealed partial class SalesforceAdapter(HttpClient http, SalesforceOptions
             ["client_id"] = options.ClientId,
             ["client_secret"] = options.ClientSecret,
         });
-        using var response = await http.PostAsync($"{options.LoginUrl.TrimEnd('/')}/services/oauth2/token", form, ct);
+        using var response = await http.PostAsync($"{options.InstanceUrl.TrimEnd('/')}/services/oauth2/token", form, ct);
         var token = await ReadAsync<TokenResponse>(response, ct);
         return _token = new Token(token.AccessToken, token.InstanceUrl.TrimEnd('/'), now);
     }

@@ -30,7 +30,7 @@ public sealed class SalesforceAdapterTests : IDisposable
     {
         _sf = new SalesforceAdapter(_http, new SalesforceOptions
         {
-            LoginUrl = _server.Url!,
+            InstanceUrl = _server.Url!,
             ClientId = "client-id",
             ClientSecret = Secret,
         }, _clock);
@@ -334,7 +334,7 @@ public sealed class SalesforceAdapterTests : IDisposable
     [Fact]
     public async Task Unreachable_salesforce_is_crm_unavailable()
     {
-        var sf = new SalesforceAdapter(_http, new SalesforceOptions { LoginUrl = "http://127.0.0.1:1", ClientId = "c", ClientSecret = Secret });
+        var sf = new SalesforceAdapter(_http, new SalesforceOptions { InstanceUrl = "http://127.0.0.1:1", ClientId = "c", ClientSecret = Secret });
         await Assert.ThrowsAsync<CrmUnavailableException>(() => sf.FindCustomersAsync("Lambert", 5, Ct));
     }
 
@@ -342,7 +342,7 @@ public sealed class SalesforceAdapterTests : IDisposable
     public async Task Seed_upserts_by_seed_id_only_the_salesforce_part()
     {
         Queries();
-        _server.Given(Request.Create().WithPath(new WildcardMatcher(Data + "/sobjects/*/Seed_Id__c/*")).UsingMethod("PATCH"))
+        _server.Given(Request.Create().WithPath(new WildcardMatcher(Data + "/sobjects/*/Gateway_Seed_Id__c/*")).UsingMethod("PATCH"))
             .RespondWith(Response.Create().WithStatusCode(201).WithHeader("Content-Type", "application/json")
                 .WithBody("""{"id":"001Hn00000Rec01IAA","success":true,"errors":[],"created":true}"""));
         foreach (var sobject in new[] { "CaseComment", "Task", "EmailMessage" }) Creates(sobject, "00XHn00000Act01IAA");
@@ -353,18 +353,18 @@ public sealed class SalesforceAdapterTests : IDisposable
 
         var upserts = Logged.Where(r => r.Method == "PATCH").ToList();
         var paths = upserts.Select(r => r.Path).ToList();
-        Assert.Contains($"{Data}/sobjects/Account/Seed_Id__c/A-C20", paths);
-        Assert.Contains($"{Data}/sobjects/Contact/Seed_Id__c/C19", paths);
-        Assert.Contains($"{Data}/sobjects/Case/Seed_Id__c/K045", paths);
+        Assert.Contains($"{Data}/sobjects/Account/Gateway_Seed_Id__c/A-C20", paths);
+        Assert.Contains($"{Data}/sobjects/Contact/Gateway_Seed_Id__c/C19", paths);
+        Assert.Contains($"{Data}/sobjects/Case/Gateway_Seed_Id__c/K045", paths);
         Assert.DoesNotContain(paths, p => p.EndsWith("/C01", StringComparison.Ordinal));
         Assert.Equal(2 + own.Customers.Count + own.Cases.Count, upserts.Count);
 
-        using var contact = JsonDocument.Parse(upserts.First(r => r.Path.EndsWith("/Contact/Seed_Id__c/C22", StringComparison.Ordinal)).Body!);
+        using var contact = JsonDocument.Parse(upserts.First(r => r.Path.EndsWith("/Contact/Gateway_Seed_Id__c/C22", StringComparison.Ordinal)).Body!);
         Assert.True(contact.RootElement.GetProperty("Vulnerable__c").GetBoolean());
         Assert.Equal("Mons", contact.RootElement.GetProperty("MailingCity").GetString());
         Assert.DoesNotContain("BE52", contact.RootElement.GetRawText()); // IBAN
         Assert.DoesNotContain("1935", contact.RootElement.GetRawText()); // birth date
-        using var kase = JsonDocument.Parse(upserts.First(r => r.Path.EndsWith("/Case/Seed_Id__c/K051", StringComparison.Ordinal)).Body!);
+        using var kase = JsonDocument.Parse(upserts.First(r => r.Path.EndsWith("/Case/Gateway_Seed_Id__c/K051", StringComparison.Ordinal)).Body!);
         Assert.Equal("On Hold", kase.RootElement.GetProperty("Status").GetString());
         Assert.Equal("Medium", kase.RootElement.GetProperty("Priority").GetString());
         Assert.Equal("Warranty", kase.RootElement.GetProperty("Type").GetString());
@@ -382,7 +382,7 @@ public sealed class SalesforceAdapterTests : IDisposable
         var existing = k045.Activities.Where(a => a.Kind == "note")
             .Select(a => $$"""{"attributes":{"type":"CaseComment"},"Id":"00aHn00000Cmt01IAA","CommentBody":{{JsonSerializer.Serialize(a.Body)}},"CreatedDate":"2026-12-08T09:00:00.000+0000"}""");
         Queries(("FROM CaseComment", Records([.. existing])));
-        _server.Given(Request.Create().WithPath(new WildcardMatcher(Data + "/sobjects/*/Seed_Id__c/*")).UsingMethod("PATCH"))
+        _server.Given(Request.Create().WithPath(new WildcardMatcher(Data + "/sobjects/*/Gateway_Seed_Id__c/*")).UsingMethod("PATCH"))
             .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json")
                 .WithBody("""{"id":"500Hn00000XyZ12IAB","success":true,"errors":[],"created":false}"""));
         Creates("Task", "00THn00000Tsk01IAA");
@@ -412,6 +412,6 @@ public sealed class SalesforceAdapterTests : IDisposable
             new[] { $"{Data}/sobjects/Case/500Hn00000Case1IAA", $"{Data}/sobjects/Case/500Hn00000Case2IAA",
                     $"{Data}/sobjects/Contact/003Hn00000AbCdEIAV", $"{Data}/sobjects/Account/001Hn00000Acc01IAA" },
             Logged.Where(r => r.Method == "DELETE").Select(r => r.Path));
-        Assert.All(Queried(), q => Assert.EndsWith("WHERE Seed_Id__c != null", q));
+        Assert.All(Queried(), q => Assert.EndsWith("WHERE Gateway_Seed_Id__c != null", q));
     }
 }

@@ -30,6 +30,8 @@ public sealed class GatewayFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        // Tests always use the in-memory CRM, even in a shell that has sourced ~/.config/ai-demos/.env.
+        foreach (var name in SharedEnv.Map.Keys) Environment.SetEnvironmentVariable(name, null);
         await _sql.StartAsync();
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {

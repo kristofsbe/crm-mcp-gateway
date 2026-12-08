@@ -9,7 +9,7 @@ namespace Gateway.Crm.Salesforce;
 public sealed partial class SalesforceAdapter
 {
 
-    // Seeding. Records are upserted by the Seed_Id__c external ID, so seeding twice updates.
+    // Seeding. Records are upserted by the Gateway_Seed_Id__c external ID, so seeding twice updates.
     // CreatedDate can't be set without the "Set Audit Fields upon Record Creation" permission,
     // so seeded records and activities carry the seed time, not the dates in the seed set.
 
@@ -101,13 +101,13 @@ public sealed partial class SalesforceAdapter
         return created;
     }
 
-    /// <summary>Deletes every record with a Seed_Id__c, children first. Deleting a case deletes its activities.</summary>
+    /// <summary>Deletes every record with a Gateway_Seed_Id__c, children first. Deleting a case deletes its activities.</summary>
     public async Task<SeedReport> UnseedAsync(SeedSet seed, CancellationToken ct)
     {
         var deleted = 0;
         foreach (var sobject in new[] { "Case", "Contact", "Account" })
         {
-            foreach (var r in await QueryAsync<SfRecord>($"SELECT Id FROM {sobject} WHERE Seed_Id__c != null", ct))
+            foreach (var r in await QueryAsync<SfRecord>($"SELECT Id FROM {sobject} WHERE Gateway_Seed_Id__c != null", ct))
             {
                 using var response = await SendAsync(HttpMethod.Delete, $"/sobjects/{sobject}/{r.Id}", null, ct);
                 EnsureSuccess(response);

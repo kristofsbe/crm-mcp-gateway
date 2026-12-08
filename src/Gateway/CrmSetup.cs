@@ -59,7 +59,7 @@ public static class CrmSetup
         else
         {
             seeder = new SalesforceAdapter(SalesforceHttp(),
-                SalesforceOptions(config) ?? throw new InvalidOperationException("Salesforce:LoginUrl is not set."));
+                SalesforceOptions(config) ?? throw new InvalidOperationException("Salesforce:InstanceUrl is not set."));
         }
 
         var set = SeedSet.Load().For(live);
@@ -89,7 +89,9 @@ public static class CrmSetup
 
         async Task<string> AppToken(string scope) => (await app.AcquireTokenForClient([scope + "/.default"]).ExecuteAsync()).AccessToken;
 
-        return new ServiceClient(orgUrl, async instanceUri =>
+        // The environment-name safety check needs a name before we even connect.
+        var expectedEnvironment = Required(config, "Dataverse:EnvironmentName");
+        var client = new ServiceClient(orgUrl, async instanceUri =>
         {
             var resource = new Uri(instanceUri).GetLeftPart(UriPartial.Authority);
             var context = http?.HttpContext;
@@ -114,11 +116,15 @@ public static class CrmSetup
             if (allowApp) return await AppToken(resource);
             throw new CrmUnavailableException("d365");
         }, useUniqueInstance: true);
+        if (!client.IsReady) throw new CrmUnavailableException("d365", client.LastException);
+        // Before seeding, before serving, before any write: is this the environment we were told to use?
+        DataverseAdapter.RequireEnvironment(client.ConnectedOrgFriendlyName, expectedEnvironment);
+        return client;
     }
 
     private static SalesforceOptions? SalesforceOptions(IConfiguration config)
     {
-        if (string.IsNullOrEmpty(config["Salesforce:LoginUrl"])) return null;
+        if (string.IsNullOrEmpty(config["Salesforce:InstanceUrl"])) return null;
         var options = new SalesforceOptions();
         config.GetSection("Salesforce").Bind(options);
         return options;

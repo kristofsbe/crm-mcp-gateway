@@ -17,6 +17,8 @@ public sealed class FakeOrganizationService : IOrganizationServiceAsync2
     public List<Entity> Created { get; } = [];
     public List<OrganizationRequest> Executed { get; } = [];
     public List<EntityReference> Deleted { get; } = [];
+    /// <summary>Columns that exist, as "entity.attribute"; RetrieveAttributeRequest for others is not found.</summary>
+    public HashSet<string> Attributes { get; } = [];
 
     /// <summary>When set, every call throws this.</summary>
     public Exception? Fail { get; set; }
@@ -47,6 +49,8 @@ public sealed class FakeOrganizationService : IOrganizationServiceAsync2
     {
         if (Fail is not null) throw Fail;
         Executed.Add(request);
+        if (request is RetrieveAttributeRequest ra && !Attributes.Contains($"{ra.EntityLogicalName}.{ra.LogicalName}"))
+            throw Fault(-2147220969, "Could not find attribute.");
         if (request is UpsertRequest)
         {
             var response = new UpsertResponse();

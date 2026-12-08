@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Creates the two Entra app registrations for crm-mcp-gateway. Run it yourself after `az login`.
+# Creates the two Entra app registrations for crm-mcp-gateway. Run it yourself after
+# `az login --use-device-code` (sign in with the Customer Service trial tenant's admin account).
 # It prints the values to put in configuration; it never grants admin consent.
 #
 #   ./infra/entra.sh [public-base-url]     # default http://localhost:8300
@@ -17,6 +18,11 @@ uuid() { cat /proc/sys/kernel/random/uuid; }
 DYNAMICS_CRM="00000007-0000-0000-c000-000000000000"                # Dataverse (Dynamics CRM) resource
 DYNAMICS_USER_IMPERSONATION="78ce3f0f-a1ce-49c2-8cde-64b5c0896db4" # its user_impersonation scope
 VSCODE_CLIENT="aebc6443-996d-45c2-90f0-388ff96faa56"               # VS Code's Microsoft sign-in client
+
+if [ -n "$(az ad app list --display-name crm-mcp-gateway --query '[].appId' -o tsv)" ]; then
+  echo "An app named crm-mcp-gateway already exists; delete it first or reuse its values." >&2
+  exit 1
+fi
 
 echo "Creating crm-mcp-gateway in tenant ${TENANT_ID:0:8}…"
 API_APP_ID="$(az ad app create --display-name crm-mcp-gateway --sign-in-audience AzureADMyOrg \
@@ -65,21 +71,26 @@ az rest --method PATCH --uri "https://graph.microsoft.com/v1.0/applications/$CLI
 }"
 az ad sp create --id "$CLIENT_APP_ID" >/dev/null
 
+# The gateway's own names (GATEWAY_*): never DATAVERSE_CLIENT_ID/_SECRET, which belong to the
+# shared ai-demos-crm app. Re-running replaces the lines instead of appending duplicates.
 ENV_FILE="${ENV_FILE:-$HOME/.config/ai-demos/.env}"
-{
-  echo "GATEWAY_ENTRA_TENANT_ID=$TENANT_ID"
-  echo "GATEWAY_ENTRA_CLIENT_ID=$API_APP_ID"
-  echo "GATEWAY_ENTRA_CLIENT_SECRET=$API_SECRET"
-  echo "GATEWAY_ENTRA_PUBLIC_CLIENT_ID=$CLIENT_APP_ID"
-} >> "$ENV_FILE"
+setvalue() { touch "$ENV_FILE"; sed -i "/^$1=/d" "$ENV_FILE"; printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"; }
+setvalue GATEWAY_ENTRA_TENANT_ID "$TENANT_ID"
+setvalue GATEWAY_ENTRA_CLIENT_ID "$API_APP_ID"
+setvalue GATEWAY_ENTRA_CLIENT_SECRET "$API_SECRET"
+setvalue GATEWAY_ENTRA_PUBLIC_CLIENT_ID "$CLIENT_APP_ID"
+unset API_SECRET
 
 cat <<DONE
 
-Done. Values were appended to $ENV_FILE (the secret is not printed).
+Done. GATEWAY_ENTRA_* values were written to $ENV_FILE (the secret is not printed).
 
-Still to do by hand, in the Entra admin center:
-  1. Enterprise applications → crm-mcp-gateway → Users and groups: assign yourself the roles
+Still to do by hand:
+  1. Entra admin center → Enterprise applications → crm-mcp-gateway → Users and groups: assign yourself the roles
      Cases.Read, Cases.ProposeWrite (and Contacts.Unmask, Audit.Read for the team-lead view).
-  2. App registrations → crm-mcp-gateway → API permissions → Grant admin consent
-     (Dynamics CRM user_impersonation), if your tenant requires admin consent.
+  2. Entra admin center → App registrations → crm-mcp-gateway → API permissions → Grant admin consent
+     (Dynamics CRM user_impersonation).
+  3. Power Platform admin center → the Customer Service trial → Application users → New app user:
+     crm-mcp-gateway, root business unit, System Administrator (seeding sets created-on dates,
+     closes cases and adds the cal_vulnerable column if support-triage hasn't yet).
 DONE

@@ -25,6 +25,19 @@ public sealed partial class DataverseAdapter(IOrganizationServiceAsync2 service,
 
     public string Prefix => "d365";
 
+    /// <summary>
+    /// The safety check shared by all Calora demos: refuse to run unless the connected environment's display
+    /// name is exactly the one configured in <c>DATAVERSE_ENV_NAME</c>, so nothing can touch another environment.
+    /// </summary>
+    public static void RequireEnvironment(string? connectedName, string? expectedName)
+    {
+        if (string.IsNullOrWhiteSpace(expectedName))
+            throw new InvalidOperationException("DATAVERSE_ENV_NAME (Dataverse:EnvironmentName) is not set; refusing to connect.");
+        if (!string.Equals(connectedName?.Trim(), expectedName.Trim(), StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Connected to Dataverse environment '{connectedName}', but DATAVERSE_ENV_NAME is '{expectedName}'. Refusing to continue.");
+    }
+
     // ---- Reads ----
 
     public async Task<IReadOnlyList<Customer>> FindCustomersAsync(string query, int max, CancellationToken ct)

@@ -18,28 +18,24 @@ So about €0.15–0.20 a day while it exists (the managed identity and the budg
 ## Commands
 
 ```bash
-azd auth login
+azd auth login --use-device-code
+set -a; . ~/.config/ai-demos/.env; set +a   # azd reads the shared names below from the environment
 azd env new crm-mcp-gateway
 azd env set AZURE_LOCATION swedencentral
 azd env set BUDGET_EMAIL you@example.com
 azd env set DEMO_API_KEY "$(uuidgen)"   # optional; the demo key (all roles) exists only while Entra is not configured
-
-# Optional. Leave these out and the gateway runs with API keys and the in-memory CRM.
-azd env set ENTRA_TENANT_ID <tenant-id>             # from infra/entra.sh
-azd env set ENTRA_CLIENT_ID <api-app-id>
-azd env set ENTRA_CLIENT_SECRET <secret>
-azd env set DATAVERSE_URL https://<org>.crm4.dynamics.com
-azd env set DATAVERSE_CLIENT_ID <app-id>
-azd env set DATAVERSE_CLIENT_SECRET <secret>
-azd env set SALESFORCE_LOGIN_URL https://<domain>.my.salesforce.com
-azd env set SALESFORCE_CLIENT_ID <consumer-key>
-azd env set SALESFORCE_CLIENT_SECRET <consumer-secret>
 azd up        # asks for a subscription and a resource group (create a new one)
 ```
 
+Optional values, read from the shared `.env` (names in [`.env.example`](../.env.example)); leave them
+out and the gateway runs with API keys and the in-memory CRM:
+`GATEWAY_ENTRA_TENANT_ID`, `GATEWAY_ENTRA_CLIENT_ID`, `GATEWAY_ENTRA_CLIENT_SECRET` (from `infra/entra.sh`),
+`DATAVERSE_URL`, `DATAVERSE_ENV_NAME`, `DATAVERSE_TENANT_ID`, `SALESFORCE_INSTANCE_URL`,
+`SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`. Secrets go to Key Vault, never into the app's settings.
+
 The image is built in the registry (ACR Tasks), so local Docker isn't needed. `azd up` prints `GATEWAY_URL`. The demo team lead (`demo.lead`, all four roles) signs in with the API key from Key Vault; azd gives you read access to the secrets:
 ```bash
-az login   # the az CLI signs in separately from azd
+az login --use-device-code   # the az CLI signs in separately from azd
 az keyvault secret show --vault-name "$(azd env get-value KEY_VAULT_NAME)" -n demo-api-key --query value -o tsv
 ```
 

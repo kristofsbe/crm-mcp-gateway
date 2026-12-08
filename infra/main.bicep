@@ -13,18 +13,18 @@ param budgetEmail string = ''
 @description('Budgets start on the first day of a month.')
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
-// Entra ID for MCP clients and the pages. No client id: the gateway runs in API-key mode.
+// The gateway's own Entra app (infra/entra.sh, GATEWAY_ENTRA_*): MCP clients and the pages sign in to it,
+// and it calls Dataverse on behalf of the user. No client id: the gateway runs in API-key mode.
 param entraTenantId string = ''
 param entraClientId string = ''
 @secure()
 param entraClientSecret string = ''
-// Live CRMs. No URL: the in-memory demo CRM stands in.
+// Live CRMs, from the names shared by the Calora demos. No URL: the in-memory demo CRM stands in.
+// Dataverse needs the gateway's Entra app above; it never uses the shared ai-demos-crm app.
 param dataverseUrl string = ''
-param dataverseTenantId string = entraTenantId
-param dataverseClientId string = ''
-@secure()
-param dataverseClientSecret string = ''
-param salesforceLoginUrl string = ''
+param dataverseEnvName string = ''
+param dataverseTenantId string = ''
+param salesforceInstanceUrl string = ''
 param salesforceClientId string = ''
 @secure()
 param salesforceClientSecret string = ''
@@ -110,7 +110,6 @@ resource vault 'Microsoft.KeyVault/vaults@2026-02-01' = {
 var secretsToCreate = filter([
   { name: 'demo-api-key', value: !enableDemoApiKey ? '' : empty(demoApiKey) ? demoApiKeyGenerated : demoApiKey }
   { name: 'entra-client-secret', value: entraClientSecret }
-  { name: 'dataverse-client-secret', value: dataverseClientSecret }
   { name: 'salesforce-client-secret', value: salesforceClientSecret }
 ], s => !empty(s.value))
 var secretNames = map(secretsToCreate, s => s.name)
@@ -213,11 +212,12 @@ var entraEnv = empty(entraClientId) ? [] : concat([
 ], secretEnv(secretNames, 'AzureAd__ClientSecret', 'entra-client-secret'))
 var dataverseEnv = empty(dataverseUrl) ? [] : concat([
   { name: 'Dataverse__Url', value: dataverseUrl }
-  { name: 'Dataverse__TenantId', value: dataverseTenantId }
-  { name: 'Dataverse__ClientId', value: dataverseClientId }
-], secretEnv(secretNames, 'Dataverse__ClientSecret', 'dataverse-client-secret'))
-var salesforceEnv = empty(salesforceLoginUrl) ? [] : concat([
-  { name: 'Salesforce__LoginUrl', value: salesforceLoginUrl }
+  { name: 'Dataverse__EnvironmentName', value: dataverseEnvName } // safety check: refuse any other environment
+  { name: 'Dataverse__TenantId', value: empty(dataverseTenantId) ? entraTenantId : dataverseTenantId }
+  { name: 'Dataverse__ClientId', value: entraClientId }
+], secretEnv(secretNames, 'Dataverse__ClientSecret', 'entra-client-secret'))
+var salesforceEnv = empty(salesforceInstanceUrl) ? [] : concat([
+  { name: 'Salesforce__InstanceUrl', value: salesforceInstanceUrl }
   { name: 'Salesforce__ClientId', value: salesforceClientId }
 ], secretEnv(secretNames, 'Salesforce__ClientSecret', 'salesforce-client-secret'))
 

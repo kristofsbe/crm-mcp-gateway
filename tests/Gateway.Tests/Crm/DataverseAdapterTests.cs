@@ -284,4 +284,53 @@ public class DataverseAdapterTests
         Assert.DoesNotContain(_service.Executed.OfType<CloseIncidentRequest>(),
             r => ((EntityReference)r.IncidentResolution["incidentid"]).Id == id);
     }
+
+    [Fact]
+    public async Task Schema_setup_creates_the_shared_publisher_solution_and_column_when_missing()
+    {
+        await _adapter.EnsureSchemaAsync(Ct);
+
+        var publisher = Assert.Single(_service.Created, e => e.LogicalName == "publisher");
+        Assert.Equal("calora", publisher["uniquename"]);
+        Assert.Equal("Calora (demo)", publisher["friendlyname"]);
+        Assert.Equal("cal", publisher["customizationprefix"]);
+        Assert.Equal(10000, publisher["customizationoptionvalueprefix"]);
+        Assert.Equal("CrmMcpGateway", Assert.Single(_service.Created, e => e.LogicalName == "solution")["uniquename"]);
+        var column = Assert.Single(_service.Executed.OfType<CreateAttributeRequest>());
+        Assert.Equal("contact", column.EntityName);
+        Assert.Equal("CrmMcpGateway", column.SolutionUniqueName);
+        Assert.Equal("cal_Vulnerable", column.Attribute.SchemaName);
+    }
+
+    [Fact]
+    public async Task Schema_setup_reuses_what_support_triage_already_created()
+    {
+        _service.Results["publisher"] = [new Entity("publisher", Guid.NewGuid()) { ["customizationprefix"] = "cal" }];
+        _service.Results["solution"] = [new Entity("solution", Guid.NewGuid())];
+        _service.Attributes.Add("contact.cal_vulnerable");
+
+        await _adapter.EnsureSchemaAsync(Ct);
+
+        Assert.Empty(_service.Created);
+        Assert.Empty(_service.Executed.OfType<CreateAttributeRequest>());
+    }
+
+    [Fact]
+    public async Task Schema_setup_refuses_a_publisher_with_another_prefix()
+    {
+        _service.Results["publisher"] = [new Entity("publisher", Guid.NewGuid()) { ["customizationprefix"] = "new" }];
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _adapter.EnsureSchemaAsync(Ct));
+        Assert.Empty(_service.Created);
+    }
+
+    [Theory]
+    [InlineData("Calora CS Trial", "Calora CS Trial", true)]
+    [InlineData("MCRH Production", "Calora CS Trial", false)]
+    [InlineData(null, "Calora CS Trial", false)]
+    [InlineData("Calora CS Trial", "", false)]
+    public void Only_the_configured_environment_is_accepted(string? connected, string expected, bool ok)
+    {
+        if (ok) DataverseAdapter.RequireEnvironment(connected, expected);
+        else Assert.Throws<InvalidOperationException>(() => DataverseAdapter.RequireEnvironment(connected, expected));
+    }
 }

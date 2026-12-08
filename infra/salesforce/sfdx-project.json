@@ -1,0 +1,5 @@
+{
+  "packageDirectories": [{ "path": "force-app", "default": true }],
+  "name": "crm-mcp-gateway",
+  "sourceApiVersion": "66.0"
+}
