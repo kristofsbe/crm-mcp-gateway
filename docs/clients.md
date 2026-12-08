@@ -5,7 +5,7 @@ The MCP endpoint is `http://localhost:8300/mcp` locally (Streamable HTTP, statel
 
 | Mode | How | Who it suits |
 |---|---|---|
-| **Entra ID** | OAuth 2.1; a 401 points to `/.well-known/oauth-protected-resource/mcp`, which names Entra as authorization server and `api://<client-id>/Cases.Access` as scope. App roles arrive in the token. | Clients that sign in with a pre-registered client (Entra has no dynamic client registration) |
+| **Entra ID** | OAuth 2.1; a 401 points to `/.well-known/oauth-protected-resource/mcp`, which names Entra as authorization server, `api://<client-id>` as resource and `api://<client-id>/Cases.Access` as scope. App roles arrive in the token; Dataverse is then called on behalf of that person. | Clients that sign in with a pre-registered client (Entra has no dynamic client registration) |
 | **API key** | `Authorization: Bearer <key>`; each key maps to a user and roles in configuration (Key Vault in Azure) | Any client that can send a header; local demos; evals |
 
 Status per client (update the dates when verified):
@@ -14,8 +14,8 @@ Status per client (update the dates when verified):
 |---|---|---|
 | MCP Inspector CLI | verified 2026-12-08 | n/a |
 | Eval harness (MCP C# client) | verified 2026-12-08 | n/a (uses keys) |
-| VS Code (GitHub Copilot agent mode) | config below, not yet verified | needs the app registration; VS Code's Microsoft sign-in client is pre-authorized by `infra/entra.sh` |
-| Claude Code | verified 2026-12-08 (`--header`, find_customer + list_open_cases) | needs the app registration and the `crm-mcp-gateway-client` public client |
+| VS Code (GitHub Copilot agent mode) | config below | **verified 2026-12-08** (Copilot Free): find_customer, list_open_cases and propose_note with the user's token; approving wrote the note to Dynamics as that user (on behalf of) |
+| Claude Code | verified 2026-12-08 (`--header`, find_customer + list_open_cases) | config below, not yet verified |
 | Copilot Studio | not tried | optional |
 
 ## VS Code
@@ -35,12 +35,27 @@ Status per client (update the dates when verified):
 }
 ```
 
-For Entra, drop `headers`: VS Code reads the protected-resource metadata and signs in with Microsoft.
+For Entra, drop `headers`: VS Code reads the protected-resource metadata and signs in with Microsoft
+(its sign-in client is pre-authorized by `infra/entra.sh`). Two things seen in the verified run:
+
+- Send one chat message first: before the chat session exists, starting the server fails with
+  "Cannot start an MCP server before the session runtime has been created".
+- `AADSTS9010010` ("the resource parameter … doesn't match the requested scopes") means the metadata names the
+  server URL as resource. Entra v2 needs the resource to be the scopes' audience, so the gateway publishes
+  `api://<client-id>`.
 
 ## Claude Code
 
 ```bash
 claude mcp add --transport http calora-crm http://localhost:8300/mcp --header "Authorization: Bearer demo-agent-lien"
+```
+
+With Entra instead (not yet verified): Entra has no dynamic client registration, so give Claude Code the
+pre-registered public client `crm-mcp-gateway-client` (its ID is `GATEWAY_ENTRA_PUBLIC_CLIENT_ID`), whose redirect
+URIs include `http://localhost:33418/callback`:
+
+```bash
+claude mcp add --transport http --client-id <public client id> --callback-port 33418 calora-crm http://localhost:8300/mcp
 ```
 
 ## Demo keys (local only)

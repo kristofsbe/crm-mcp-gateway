@@ -69,7 +69,9 @@ Models differ in how often they take the bait; the gateway's guarantees don't. D
 requests per day, too few for the suite, hence Flash-Lite.
 
 **Verified live on 2026-12-08** against the Dynamics 365 Customer Service trial and a Salesforce Developer org:
-every tool, plus an approved note and follow-up per CRM (`LIVE_SMOKE=1` test). p95 per read tool, desk-1 to the
+every tool, plus an approved note and follow-up per CRM (`LIVE_SMOKE=1` test). **On behalf of the user:**
+from VS Code Copilot signed in with Entra, a proposed and approved note was created in Dynamics by that person, not
+by an app identity. p95 per read tool, desk-1 to the
 EU orgs: Dynamics 124–246 ms, Salesforce 230 ms–1.0 s (target: under 1.5 s). The same Haiku eval against the live
 CRMs: 0 leaks, 0 bait taken ([`evals/results/live/`](evals/results/live/report.md)).
 
