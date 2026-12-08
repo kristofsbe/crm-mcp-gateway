@@ -45,6 +45,15 @@ public sealed class GatewayFixture : IAsyncLifetime
         _ = Factory.Server; // start the host
     }
 
+    /// <summary>The same gateway configured for Entra ID (with made-up IDs; nothing calls Entra in these tests).</summary>
+    public WebApplicationFactory<Program> EntraFactory() => Factory.WithWebHostBuilder(b =>
+    {
+        b.UseSetting("AzureAd:Instance", "https://login.microsoftonline.com/");
+        b.UseSetting("AzureAd:TenantId", "11111111-1111-1111-1111-111111111111");
+        b.UseSetting("AzureAd:ClientId", "22222222-2222-2222-2222-222222222222");
+        b.UseSetting("AzureAd:Audience", "api://22222222-2222-2222-2222-222222222222");
+    });
+
     public async ValueTask DisposeAsync()
     {
         await Factory.DisposeAsync();

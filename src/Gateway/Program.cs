@@ -6,7 +6,6 @@ using Gateway.Data;
 using Gateway.Domain;
 using Gateway.PendingActions;
 using Gateway.Tools;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,22 +23,8 @@ builder.Services.AddDbContext<GatewayDb>((sp, o) => o.UseSqlServer(
         ?? throw new InvalidOperationException("ConnectionStrings:Gateway is not set."),
     sql => sql.EnableRetryOnFailure()));
 
-// --- Auth: API keys for MCP clients, a cookie for the approval and audit pages.
-const string pickScheme = "McpOrPages";
-builder.Services.AddAuthentication(pickScheme)
-    .AddPolicyScheme(pickScheme, null, o => o.ForwardDefaultSelector = ctx =>
-        ctx.Request.Path.StartsWithSegments("/mcp") ? ApiKeyHandler.SchemeName : CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddScheme<ApiKeyOptions, ApiKeyHandler>(ApiKeyHandler.SchemeName, o => config.GetSection("ApiKeys").Bind(o))
-    .AddCookie(o =>
-    {
-        o.LoginPath = "/signin";
-        o.AccessDeniedPath = "/denied";
-        o.Cookie.Name = "gateway";
-        o.ExpireTimeSpan = TimeSpan.FromHours(8);
-    });
-builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("Approver", p => p.RequireRole(Roles.CasesProposeWrite))
-    .AddPolicy("AuditReader", p => p.RequireRole(Roles.AuditRead));
+// --- Auth: Entra ID when configured, per-user API keys as the fallback (see GatewayAuth).
+builder.AddGatewayAuth();
 
 // --- MCP: five tools over Streamable HTTP, stateless so it scales to zero.
 builder.Services.AddHttpContextAccessor();
