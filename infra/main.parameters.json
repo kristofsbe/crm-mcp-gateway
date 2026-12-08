@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": "${AZURE_ENV_NAME}" },
+    "location": { "value": "${AZURE_LOCATION=swedencentral}" },
+    "principalId": { "value": "${AZURE_PRINCIPAL_ID=}" },
+    "budgetEmail": { "value": "${BUDGET_EMAIL=}" },
+    "entraTenantId": { "value": "${ENTRA_TENANT_ID=}" },
+    "entraClientId": { "value": "${ENTRA_CLIENT_ID=}" },
+    "entraClientSecret": { "value": "${ENTRA_CLIENT_SECRET=}" },
+    "dataverseUrl": { "value": "${DATAVERSE_URL=}" },
+    "dataverseClientId": { "value": "${DATAVERSE_CLIENT_ID=}" },
+    "dataverseClientSecret": { "value": "${DATAVERSE_CLIENT_SECRET=}" },
+    "salesforceLoginUrl": { "value": "${SALESFORCE_LOGIN_URL=}" },
+    "salesforceClientId": { "value": "${SALESFORCE_CLIENT_ID=}" },
+    "salesforceClientSecret": { "value": "${SALESFORCE_CLIENT_SECRET=}" },
+    "demoApiKey": { "value": "${DEMO_API_KEY=}" },
+    "gatewayImage": { "value": "${SERVICE_GATEWAY_IMAGE_NAME=}" },
+    "openAiModelName": { "value": "${AZURE_OPENAI_MODEL=gpt-5.4-mini}" },
+    "openAiModelVersion": { "value": "${AZURE_OPENAI_MODEL_VERSION=2026-03-17}" },
+    "openAiDeploymentSku": { "value": "${AZURE_OPENAI_SKU=DataZoneStandard}" }
+  }
+}

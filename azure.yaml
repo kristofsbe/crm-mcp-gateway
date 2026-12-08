@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+# `azd up` provisions infra/main.bicep and deploys the gateway; `azd down --purge` removes it all.
+# See docs/azure.md.
+name: crm-mcp-gateway
+infra:
+  provider: bicep
+  path: infra
+  module: main
+services:
+  gateway:
+    project: ./src/Gateway
+    host: containerapp
+    language: dotnet
+    docker:
+      # Relative to the service project. The Dockerfile builds from the repo root.
+      path: ../../Dockerfile
+      context: ../..
+      # Build in Azure Container Registry (ACR Tasks), so no local Docker is needed.
+      remoteBuild: true
