@@ -20,6 +20,7 @@ param entraClientId string = ''
 param entraClientSecret string = ''
 // Live CRMs. No URL: the in-memory demo CRM stands in.
 param dataverseUrl string = ''
+param dataverseTenantId string = entraTenantId
 param dataverseClientId string = ''
 @secure()
 param dataverseClientSecret string = ''
@@ -28,6 +29,8 @@ param salesforceClientId string = ''
 @secure()
 param salesforceClientSecret string = ''
 
+@description('Provision the demo team-lead API key (all roles). Default: only when Entra is not configured.')
+param enableDemoApiKey bool = empty(entraClientId)
 @description('API key of the demo team lead. Set DEMO_API_KEY to keep it; otherwise each provision issues a new one.')
 @secure()
 param demoApiKey string = ''
@@ -105,7 +108,7 @@ resource vault 'Microsoft.KeyVault/vaults@2026-02-01' = {
 }
 
 var secretsToCreate = filter([
-  { name: 'demo-api-key', value: empty(demoApiKey) ? demoApiKeyGenerated : demoApiKey }
+  { name: 'demo-api-key', value: !enableDemoApiKey ? '' : empty(demoApiKey) ? demoApiKeyGenerated : demoApiKey }
   { name: 'entra-client-secret', value: entraClientSecret }
   { name: 'dataverse-client-secret', value: dataverseClientSecret }
   { name: 'salesforce-client-secret', value: salesforceClientSecret }
@@ -192,6 +195,8 @@ var baseEnv = [
   { name: 'Gateway__PublicUrl', value: 'https://${appName}.${env.properties.defaultDomain}' }
   { name: 'ConnectionStrings__Gateway', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${db.name};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True;Connect Timeout=60;' }
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
+]
+var demoKeyEnv = !enableDemoApiKey ? [] : [
   { name: 'ApiKeys__Keys__0__Key', secretRef: 'demo-api-key' }
   { name: 'ApiKeys__Keys__0__UserId', value: 'demo.lead' }
   { name: 'ApiKeys__Keys__0__Name', value: 'Demo team lead' }
@@ -208,7 +213,7 @@ var entraEnv = empty(entraClientId) ? [] : concat([
 ], secretEnv(secretNames, 'AzureAd__ClientSecret', 'entra-client-secret'))
 var dataverseEnv = empty(dataverseUrl) ? [] : concat([
   { name: 'Dataverse__Url', value: dataverseUrl }
-  { name: 'Dataverse__TenantId', value: entraTenantId }
+  { name: 'Dataverse__TenantId', value: dataverseTenantId }
   { name: 'Dataverse__ClientId', value: dataverseClientId }
 ], secretEnv(secretNames, 'Dataverse__ClientSecret', 'dataverse-client-secret'))
 var salesforceEnv = empty(salesforceLoginUrl) ? [] : concat([
@@ -235,7 +240,7 @@ resource app 'Microsoft.App/containerApps@2025-01-01' = {
         name: 'gateway'
         image: empty(gatewayImage) ? 'mcr.microsoft.com/k8se/quickstart:latest' : gatewayImage
         resources: { cpu: json('0.25'), memory: '0.5Gi' }
-        env: concat(baseEnv, entraEnv, dataverseEnv, salesforceEnv)
+        env: concat(baseEnv, demoKeyEnv, entraEnv, dataverseEnv, salesforceEnv)
       }]
       scale: { minReplicas: 0, maxReplicas: 1 }
     }

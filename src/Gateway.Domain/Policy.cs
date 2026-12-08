@@ -5,7 +5,7 @@ namespace Gateway.Domain;
 
 /// <summary>
 /// Every guardrail that can be decided without I/O, in one pure function:
-/// roles (BR9), write limits (BR6), ID prefixes and CRM availability (BR10), input validation.
+/// roles, write limits, ID prefixes and CRM availability, input validation.
 /// </summary>
 public static partial class Policy
 {
@@ -14,7 +14,7 @@ public static partial class Policy
     public const int MaxProposalsPerHour = 20;
     public const int MaxDueDays = 60;
 
-    private static readonly TimeZoneInfo Brussels = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
+    public static readonly TimeZoneInfo Brussels = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
 
     /// <param name="recentProposals">Write proposals this caller made in the last hour.</param>
     /// <param name="connectedCrms">Prefixes of the CRMs this gateway is connected to.</param>
@@ -69,16 +69,13 @@ public static partial class Policy
         }
     }
 
-    /// <summary>Plain text only: links, HTML tags and invisible characters are removed (BR6).</summary>
+    /// <summary>Plain text only: links, HTML tags and invisible characters are removed.</summary>
     public static string CleanPlainText(string text)
     {
         text = MarkdownLink().Replace(text, "$1");
         text = Url().Replace(text, "[link removed]");
         text = HtmlTag().Replace(text, "");
-        text = string.Concat(text.Where(c =>
-            CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format
-            && (!char.IsControl(c) || c is '\n' or '\t')));
-        return text.Trim();
+        return Masking.Normalize(text).Trim();
     }
 
     private static Denied? CheckId(string? value, string name, IReadOnlySet<string> connectedCrms, out CrmId id)

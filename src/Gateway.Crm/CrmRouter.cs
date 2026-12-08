@@ -2,7 +2,7 @@ using Gateway.Domain;
 
 namespace Gateway.Crm;
 
-/// <summary>Routes a prefixed ID to its adapter, and fans customer search out to all of them (BR10).</summary>
+/// <summary>Routes a prefixed ID to its adapter, and fans customer search out to all of them.</summary>
 public sealed class CrmRouter(IEnumerable<ICrmAdapter> adapters)
 {
     private readonly Dictionary<string, ICrmAdapter> _byPrefix = adapters.ToDictionary(a => a.Prefix);

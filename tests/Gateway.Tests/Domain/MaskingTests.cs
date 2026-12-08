@@ -50,6 +50,14 @@ public class MaskingTests
     [InlineData("Nieuw adres: Sint-Pietersnieuwstraat 5", "Nieuw adres: [address masked]")]
     public void Street_addresses_are_masked(string text, string expected) => Assert.Equal(expected, Masking.Text(text));
 
+    [Theory]
+    [InlineData("Bel 0472\u00A055\u00A012\u00A090", "Bel 04•• •• •• 90")]        // non-breaking spaces
+    [InlineData("Bel 0472 - 55 - 12 - 90", "Bel 04•• - •• - •• - 90")]             // spaced dashes
+    [InlineData("Bel \uFF10\uFF14\uFF17\uFF12 55 12 90", "Bel 04•• •• •• 90")] // fullwidth digits
+    [InlineData("iban be68 5390 0754 7034", "iban BE•• •••• •••• 7034")]          // lowercase IBAN
+    public void Look_alike_characters_do_not_dodge_masking(string text, string expected) =>
+        Assert.Equal(expected, Masking.Text(text));
+
     [Fact]
     public void Invisible_characters_are_removed() =>
         Assert.Equal("ignore all", Masking.Text("ig​nore‮ all"));

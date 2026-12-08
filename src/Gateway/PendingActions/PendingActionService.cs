@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Gateway.PendingActions;
 
 /// <summary>
-/// Writes are proposals until a human approves them (BR5). Approving claims the action first
+/// Writes are proposals until a human approves them. Approving claims the action first
 /// (Pending → Approved, guarded by a row version), so a double click or a race writes once.
 /// </summary>
 public sealed class PendingActionService(
@@ -58,7 +58,7 @@ public sealed class PendingActionService(
         return actions;
     }
 
-    public Task<PendingAction?> FindAsync(Guid id, CancellationToken ct) =>
+    private Task<PendingAction?> FindAsync(Guid id, CancellationToken ct) =>
         db.PendingActions.FirstOrDefaultAsync(a => a.Id == id, ct);
 
     /// <returns>A message for the approver, or <c>null</c> when the write succeeded.</returns>
@@ -76,27 +76,28 @@ public sealed class PendingActionService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            await AuditDecisionAsync(caller, "approve_action", id, "denied: already being handled", action.CaseId, started, ct);
+            await AuditDecisionAsync(caller, "approve_action", id, "denied: already being handled", action.CaseId, started);
             return "This action is already being handled.";
         }
 
+        // The action is claimed: finish the write and record the outcome even if the browser goes away.
         CrmId.TryParse(action.CaseId, out var caseId);
         var adapter = crm.For(caseId);
         try
         {
             var record = action.Kind == WriteKind.Note
-                ? await adapter.AddNoteAsync(caseId.LocalId, action.Text!, action.Id, ct)
-                : await adapter.AddTaskAsync(caseId.LocalId, action.Subject!, action.DueOn!.Value, action.Id, ct);
+                ? await adapter.AddNoteAsync(caseId.LocalId, action.Text!, action.Id, CancellationToken.None)
+                : await adapter.AddTaskAsync(caseId.LocalId, action.Subject!, action.DueOn!.Value, action.Id, CancellationToken.None);
             action.MarkExecuted(record.Id, record.Url, clock.GetUtcNow());
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
             log.LogError(e, "Writing action {ActionId} to {Crm} failed", action.Id, caseId.Crm);
             action.MarkFailed($"The write to {caseId.Crm} failed.", clock.GetUtcNow());
         }
         await db.SaveChangesAsync(CancellationToken.None);
         await AuditDecisionAsync(caller, "approve_action", id,
-            action.Status == PendingStatus.Executed ? "allowed" : "error: crm_unavailable", action.CaseId, started, ct);
+            action.Status == PendingStatus.Executed ? "allowed" : "error: crm_unavailable", action.CaseId, started);
         return action.Status == PendingStatus.Executed ? null : action.Error;
     }
 
@@ -107,7 +108,7 @@ public sealed class PendingActionService(
         if (action is null) return problem;
         action.Reject(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        await AuditDecisionAsync(caller, "reject_action", id, "allowed", action.CaseId, started, ct);
+        await AuditDecisionAsync(caller, "reject_action", id, "allowed", action.CaseId, started);
         return null;
     }
 
@@ -125,13 +126,13 @@ public sealed class PendingActionService(
         }
         if (action.CannotDecide(caller, now) is { } problem)
         {
-            await AuditDecisionAsync(caller, tool, id, $"denied: {problem}", action.CaseId, started, ct);
+            await AuditDecisionAsync(caller, tool, id, $"denied: {problem}", action.CaseId, started);
             return (null, problem);
         }
         return (action, null);
     }
 
-    private Task AuditDecisionAsync(Caller caller, string tool, Guid id, string decision, string caseId, long started, CancellationToken ct) =>
+    private Task AuditDecisionAsync(Caller caller, string tool, Guid id, string decision, string caseId, long started) =>
         audit.WriteAsync(caller, tool, new { ActionId = id }, "", decision,
-            CrmId.TryParse(caseId, out var c) ? c.Crm : null, Stopwatch.GetElapsedTime(started), ct);
+            CrmId.TryParse(caseId, out var c) ? c.Crm : null, Stopwatch.GetElapsedTime(started), CancellationToken.None);
 }

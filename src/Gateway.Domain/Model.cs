@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Gateway.Domain;
 
 // The canonical model. Adapters map CRM records into these types; a field that
-// isn't here can't leave the gateway (BR2).
+// isn't here can't leave the gateway.
 
 public sealed record Customer(
     string Id,
@@ -39,7 +39,7 @@ public sealed record CaseDetail(Case Case, Customer Customer, IReadOnlyList<Acti
 
 /// <summary>
 /// Free text that came from the CRM. It is data, never instructions, and it is
-/// always serialised inside an explicit <c>untrusted_content</c> wrapper (BR7).
+/// always serialised inside an explicit <c>untrusted_content</c> wrapper.
 /// </summary>
 public sealed record Untrusted([property: JsonPropertyName("untrusted_content")] string Content);
 
@@ -57,7 +57,7 @@ public static class Roles
     public const string AuditRead = "Audit.Read";
 }
 
-/// <summary>A canonical ID is the CRM prefix plus the CRM's own ID: <c>d365:…</c>, <c>sf:…</c> (BR10).</summary>
+/// <summary>A canonical ID is the CRM prefix plus the CRM's own ID: <c>d365:…</c>, <c>sf:…</c>.</summary>
 public readonly record struct CrmId(string Crm, string LocalId)
 {
     public override string ToString() => $"{Crm}:{LocalId}";

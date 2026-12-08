@@ -21,7 +21,8 @@ public sealed class ToolException(ErrorCode code, string message) : Exception(me
 /// The tool boundary. Every call goes through here: authenticate → <see cref="Policy.Authorize"/> →
 /// run → typed errors → audit. Tool methods only fetch, mask and shape data.
 /// </summary>
-public sealed class ToolRunner(GatewayDb db, CrmRouter crm, AuditLog audit, IHttpContextAccessor http, TimeProvider clock)
+public sealed class ToolRunner(
+    GatewayDb db, CrmRouter crm, AuditLog audit, IHttpContextAccessor http, TimeProvider clock, ILogger<ToolRunner> log)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -63,11 +64,20 @@ public sealed class ToolRunner(GatewayDb db, CrmRouter crm, AuditLog audit, IHtt
                 result = Error(ErrorCode.CrmUnavailable, e.Message);
                 outcome = $"error: {ErrorCode.CrmUnavailable.ToWire()}";
             }
+            catch (Exception e)
+            {
+                // Anything unexpected is still audited, and the model gets a safe message.
+                log.LogError(e, "{Tool} failed", call.Tool);
+                result = Error(ErrorCode.CrmUnavailable, "The request could not be completed.");
+                outcome = e is OperationCanceledException ? "error: cancelled" : "error: internal";
+            }
         }
 
         var node = JsonSerializer.SerializeToNode(result, Json)!;
-        await audit.WriteAsync(caller, call.Tool, call, FieldNames(node), outcome, CrmOf(call),
-            Stopwatch.GetElapsedTime(started), ct);
+        // CancellationToken.None: a client that hangs up must not drop its audit row.
+        await audit.WriteAsync(caller, call.Tool, call.ForAudit(), FieldNames(node), outcome,
+            call.TargetId is null ? string.Join(",", crm.Connected.Order()) : CrmId.TryParse(call.TargetId, out var t) ? t.Crm : "",
+            Stopwatch.GetElapsedTime(started), CancellationToken.None);
 
         return new CallToolResult
         {
@@ -80,19 +90,7 @@ public sealed class ToolRunner(GatewayDb db, CrmRouter crm, AuditLog audit, IHtt
 
     private static ErrorResult Error(ErrorCode code, string message) => new(code.ToWire(), message);
 
-    private string CrmOf(ToolCall call) => call switch
-    {
-        FindCustomer => string.Join(",", crm.Connected.Order()),
-        ListOpenCases l => Prefix(l.CustomerId),
-        GetCase g => Prefix(g.CaseId),
-        ProposeNote n => Prefix(n.CaseId),
-        ProposeFollowUp f => Prefix(f.CaseId),
-        _ => "",
-    };
-
-    private static string Prefix(string id) => CrmId.TryParse(id, out var c) ? c.Crm : "";
-
-    /// <summary>The result's field paths, never its values, for the audit log (BR8).</summary>
+    /// <summary>The result's field paths, never its values, for the audit log.</summary>
     public static string FieldNames(JsonNode? node)
     {
         var names = new SortedSet<string>(StringComparer.Ordinal);

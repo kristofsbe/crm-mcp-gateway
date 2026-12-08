@@ -22,7 +22,7 @@ azd auth login
 azd env new crm-mcp-gateway
 azd env set AZURE_LOCATION swedencentral
 azd env set BUDGET_EMAIL you@example.com
-azd env set DEMO_API_KEY "$(uuidgen)"   # optional: otherwise each provision issues a new key
+azd env set DEMO_API_KEY "$(uuidgen)"   # optional; the demo key (all roles) exists only while Entra is not configured
 
 # Optional. Leave these out and the gateway runs with API keys and the in-memory CRM.
 azd env set ENTRA_TENANT_ID <tenant-id>             # from infra/entra.sh

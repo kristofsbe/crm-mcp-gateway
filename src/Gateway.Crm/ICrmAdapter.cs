@@ -4,7 +4,7 @@ namespace Gateway.Crm;
 
 /// <summary>
 /// One CRM. Adapters take the CRM's own IDs (without prefix), return canonical records with
-/// prefixed IDs, and map only the fields in the canonical model (BR2). Adding a CRM means
+/// prefixed IDs, and map only the fields in the canonical model. Adding a CRM means
 /// writing one class that implements this interface and registering it.
 /// </summary>
 public interface ICrmAdapter
@@ -32,12 +32,6 @@ public sealed record CrmRecord(string Id, string? Url);
 /// <summary>The CRM couldn't be reached or refused the call. The message is safe to show.</summary>
 public sealed class CrmUnavailableException(string crm, Exception? inner = null)
     : Exception($"CRM '{crm}' is unavailable.", inner);
-
-public static class CaseStatus
-{
-    public static readonly IReadOnlySet<string> Open = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { "New", "In progress", "On hold" };
-}
 
 /// <summary>
 /// Loads the seed set into a live CRM and removes it again. Implementations must be idempotent

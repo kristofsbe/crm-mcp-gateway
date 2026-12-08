@@ -19,7 +19,7 @@ everything and write anything. Their conditions, and how this gateway meets them
 | Personal data masked | phone, email, IBAN, street addresses masked after mapping, in one place (`+32 4•• •• •• 67`) unless the role allows it | `Masking.cs` |
 | Never more than the user | Dataverse is called on behalf of the signed-in user, so its security roles apply | `CrmSetup.cs` |
 | Nothing written without approval | write tools create a pending action with an exact preview; a human approves it; the write happens once | `PendingAction.cs`, `/approvals` |
-| Every call logged | user, tool, masked arguments, result field names, decision, CRM, latency, correlation ID; append-only | `AuditLog.cs`, `/audit` |
+| Every call logged | user, tool, masked arguments (a note's text only as its length), result field names, decision, CRM, latency, correlation ID; append-only | `AuditLog.cs`, `/audit` |
 | CRM text can't trick it | free text is returned inside `{"untrusted_content": …}`; even a fooled model can only *propose* one masked, rate-limited write | `Policy.cs` |
 | EU only | Sweden Central, EU Data Zone for Azure OpenAI, EU Dataverse region | `docs/architecture.md` |
 | Both CRMs, any assistant | `d365:`/`sf:` prefixed IDs, search fans out to both; plain MCP with Entra OAuth or API keys | `CrmRouter.cs` |

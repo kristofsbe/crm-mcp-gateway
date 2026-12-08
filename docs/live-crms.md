@@ -30,7 +30,7 @@ and business units decide what the assistant sees. The app registration is used 
    |---|---|
    | `Dataverse__Url` | environment URL |
    | `Dataverse__TenantId`, `Dataverse__ClientId`, `Dataverse__ClientSecret` | the `crm-mcp-gateway` registration |
-   | `Dataverse__AllowAppIdentity` | `true` only to let API-key callers use the app identity (default: true without Entra, false with Entra) |
+   | `Dataverse__AllowAppIdentity` | default `false`: API-key callers are refused, because the app user sees everything. Set `true` only for a demo without Entra |
 
 Mapping: contact (+ account name) → Customer · incident → Case (category = subject) · annotation → note ·
 task regarding the incident → follow-up. Writes use the pending action's ID as the record ID, so a retry can't

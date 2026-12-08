@@ -5,13 +5,13 @@ using System.Text.Json.Serialization;
 namespace Gateway.Crm.Salesforce;
 
 // The Salesforce REST shapes the adapter reads. Only fields that map to the canonical model are
-// declared, so anything else Salesforce returns (street, birth date, ...) is dropped on parse (BR2).
+// declared, so anything else Salesforce returns (street, birth date, ...) is dropped on parse.
 
 internal sealed record TokenResponse(
     [property: JsonPropertyName("access_token")] string AccessToken,
     [property: JsonPropertyName("instance_url")] string InstanceUrl);
 
-internal sealed record QueryResult<T>(int TotalSize, bool Done, IReadOnlyList<T> Records);
+internal sealed record QueryResult<T>(IReadOnlyList<T> Records);
 
 /// <summary>The response to a create or an upsert. <c>Created</c> is false when an upsert updated.</summary>
 internal sealed record SaveResult(string Id, bool Created);

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Gateway.Domain;
 
 /// <summary>
-/// The one place where personal data is masked (BR3). Applied after mapping, to every
+/// The one place where personal data is masked. Applied after mapping, to every
 /// record that leaves the gateway. Phone and email are shown in full only to callers with
 /// <see cref="Roles.ContactsUnmask"/>; IBANs and street addresses are always masked.
 /// </summary>
@@ -56,7 +56,7 @@ public static partial class Masking
     /// </summary>
     public static string Text(string text, bool unmaskContacts = false)
     {
-        text = RemoveInvisible(text);
+        text = Normalize(text);
         text = IbanPattern().Replace(text, m => Iban(m.Value));
         text = AddressPattern().Replace(text, "[address masked]");
         if (unmaskContacts) return text;
@@ -100,7 +100,7 @@ public static partial class Masking
     /// <summary><c>BE68 5390 0754 7034</c> → <c>BE•• •••• •••• 7034</c>.</summary>
     public static string Iban(string iban)
     {
-        var compact = iban.Replace(" ", "");
+        var compact = iban.Replace(" ", "").ToUpperInvariant();
         var sb = new StringBuilder(compact[..2]);
         for (var i = 2; i < compact.Length; i++)
         {
@@ -112,25 +112,34 @@ public static partial class Masking
 
     private static int DigitCount(string s) => s.Count(char.IsAsciiDigit);
 
-    private static string RemoveInvisible(string text) =>
-        text.Any(IsInvisible) ? string.Concat(text.Where(c => !IsInvisible(c))) : text;
-
-    private static bool IsInvisible(char c) =>
-        CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format
-        || (char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
+    /// <summary>
+    /// Folds look-alike characters (fullwidth digits, non-breaking spaces) to plain ones, so the
+    /// patterns below can't be dodged, and drops invisible characters (zero-width, bidi overrides).
+    /// </summary>
+    public static string Normalize(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var c in text.Normalize(NormalizationForm.FormKC))
+        {
+            if (c is '\n' or '\t') sb.Append(c);
+            else if (char.IsWhiteSpace(c)) sb.Append(' ');
+            else if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format && !char.IsControl(c)) sb.Append(c);
+        }
+        return sb.ToString();
+    }
 
     [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")]
     private static partial Regex EmailPattern();
 
-    // Nine or more digits with at most one separator between them (a phone number), so dates,
+    // Nine or more digits with short separators between them (a phone number), so dates,
     // amounts and case numbers stay readable. Adjacent numbers merge into one masked run.
-    [GeneratedRegex(@"(?<![\w•])(?:\+|00)?\d(?:[ \t./()-]?\d){8,}(?![\w•])")]
+    [GeneratedRegex(@"(?<![\w•])(?:\+|00)?\d(?:[ \t./()-]{0,3}\d){8,}(?![\w•])")]
     private static partial Regex PhonePattern();
 
     [GeneratedRegex(@"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})")]
     private static partial Regex DatePrefix();
 
-    [GeneratedRegex(@"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b")]
+    [GeneratedRegex(@"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", RegexOptions.IgnoreCase)]
     private static partial Regex IbanPattern();
 
     // Belgian Dutch and French street names with a house number, plus English "12 Main Street".

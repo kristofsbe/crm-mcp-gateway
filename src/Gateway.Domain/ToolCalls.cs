@@ -2,19 +2,29 @@ using System.Text.Json.Serialization;
 
 namespace Gateway.Domain;
 
-/// <summary>The whole tool surface (BR1), as data the policy can reason about.</summary>
-public abstract record ToolCall([property: JsonIgnore] string Tool, [property: JsonIgnore] string RequiredRole);
+/// <summary>The whole tool surface, as data the policy can reason about.</summary>
+/// <param name="TargetId">The prefixed customer or case ID the call is about, if any.</param>
+public abstract record ToolCall(
+    [property: JsonIgnore] string Tool, [property: JsonIgnore] string RequiredRole, [property: JsonIgnore] string? TargetId)
+{
+    /// <summary>The arguments as stored in the audit log (masked there too).</summary>
+    public virtual ToolCall ForAudit() => this;
+}
 
-public sealed record FindCustomer(string Query) : ToolCall("find_customer", Roles.CasesRead);
+public sealed record FindCustomer(string Query) : ToolCall("find_customer", Roles.CasesRead, null);
 
-public sealed record ListOpenCases(string CustomerId) : ToolCall("list_open_cases", Roles.CasesRead);
+public sealed record ListOpenCases(string CustomerId) : ToolCall("list_open_cases", Roles.CasesRead, CustomerId);
 
-public sealed record GetCase(string CaseId) : ToolCall("get_case", Roles.CasesRead);
+public sealed record GetCase(string CaseId) : ToolCall("get_case", Roles.CasesRead, CaseId);
 
-public sealed record ProposeNote(string CaseId, string Text) : ToolCall("propose_note", Roles.CasesProposeWrite);
+public sealed record ProposeNote(string CaseId, string Text) : ToolCall("propose_note", Roles.CasesProposeWrite, CaseId)
+{
+    /// <summary>A note is free text that can hold anything; the audit keeps its length, the pending action keeps the text.</summary>
+    public override ToolCall ForAudit() => this with { Text = $"[{Text?.Length ?? 0} characters]" };
+}
 
 public sealed record ProposeFollowUp(string CaseId, string Subject, string DueOn)
-    : ToolCall("propose_follow_up", Roles.CasesProposeWrite);
+    : ToolCall("propose_follow_up", Roles.CasesProposeWrite, CaseId);
 
 public enum ErrorCode { NotFound, Denied, RateLimited, CrmUnavailable, InvalidInput }
 

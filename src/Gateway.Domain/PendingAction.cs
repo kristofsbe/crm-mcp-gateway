@@ -3,7 +3,7 @@ namespace Gateway.Domain;
 public enum PendingStatus { Pending, Approved, Executed, Rejected, Expired, Failed }
 
 /// <summary>
-/// A proposed write waiting for a human (BR5). The rules live here; storage is EF Core.
+/// A proposed write waiting for a human. The rules live here; storage is EF Core.
 /// Pending → Approved → Executed | Failed · Pending → Rejected · Pending → Expired (after 24 h).
 /// "Approved" is the claim on the write: whoever saves it first is the only one who writes.
 /// </summary>

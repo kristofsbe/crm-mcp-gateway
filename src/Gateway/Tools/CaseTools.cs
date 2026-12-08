@@ -7,7 +7,7 @@ using ModelContextProtocol.Server;
 
 namespace Gateway.Tools;
 
-/// <summary>The whole MCP surface (BR1): three reads, two write proposals. No generic query, update or delete.</summary>
+/// <summary>The whole MCP surface: three reads, two write proposals. No generic query, update or delete.</summary>
 [McpServerToolType]
 public sealed class CaseTools(ToolRunner runner, CrmRouter crm, PendingActionService pending, IHttpContextAccessor http)
 {

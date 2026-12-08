@@ -32,7 +32,7 @@ public sealed class GatewayDb(DbContextOptions<GatewayDb> options) : DbContext(o
         });
     }
 
-    /// <summary>The audit log is append-only from the application's point of view (BR8).</summary>
+    /// <summary>The audit log is append-only from the application's point of view.</summary>
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         if (ChangeTracker.Entries<AuditEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
@@ -57,5 +57,4 @@ public sealed class AuditEntry
     public int LatencyMs { get; init; }
     public required string CorrelationId { get; init; }
 
-    public bool IsDenied => Decision.StartsWith("denied", StringComparison.Ordinal);
 }

@@ -1,6 +1,8 @@
-using Gateway.Auth;
 using Gateway.Crm;
 using Gateway.Crm.Dataverse;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Identity.Client;
 using Gateway.Crm.InMemory;
 using Gateway.Crm.SeedData;
 using Gateway.Crm.Salesforce;
@@ -11,7 +13,7 @@ namespace Gateway;
 
 /// <summary>
 /// Which CRMs this gateway talks to. Each CRM is live when configured, otherwise the in-memory
-/// demo CRM stands in for it with the seed data, so the gateway always runs without keys (NF1).
+/// demo CRM stands in for it with the seed data, so the gateway always runs without keys.
 /// </summary>
 public static class CrmSetup
 {
@@ -21,7 +23,12 @@ public static class CrmSetup
         var seed = SeedSet.Load();
 
         if (DataverseUrl(config) is { } orgUrl)
-            builder.Services.AddSingleton<ICrmAdapter>(sp => new DataverseAdapter(DataverseClient(config, orgUrl, sp), orgUrl));
+        {
+            // Connect at startup (as the app), so a failure shows up now and not inside someone's tool call.
+            var http = new HttpContextAccessor();
+            builder.Services.AddSingleton<IHttpContextAccessor>(http);
+            builder.Services.AddSingleton<ICrmAdapter>(new DataverseAdapter(DataverseClient(config, orgUrl, http), orgUrl));
+        }
         else
             builder.Services.AddSingleton<ICrmAdapter>(new InMemoryCrm("d365", seed.For("d365")));
 
@@ -47,7 +54,7 @@ public static class CrmSetup
         if (live == "d365")
         {
             var orgUrl = DataverseUrl(config) ?? throw new InvalidOperationException("Dataverse:Url is not set.");
-            seeder = new DataverseAdapter(DataverseClient(config, orgUrl, services: null), orgUrl);
+            seeder = new DataverseAdapter(DataverseClient(config, orgUrl, http: null), orgUrl);
         }
         else
         {
@@ -67,29 +74,44 @@ public static class CrmSetup
         config["Dataverse:Url"] is { Length: > 0 } url ? new Uri(url) : null;
 
     /// <summary>
-    /// One ServiceClient whose token provider runs per request. Inside a request from an Entra user it
-    /// returns an on-behalf-of token, so Dataverse applies that user's security roles (BR4). Outside a
-    /// request (connecting at startup, seeding) it uses the app registration. API-key callers only get
-    /// the app identity when <c>Dataverse:AllowAppIdentity</c> is true; otherwise they are refused.
+    /// One ServiceClient whose token provider runs per call. Inside a request from an Entra user it
+    /// returns an on-behalf-of token, so Dataverse applies that user's security roles. Outside a request
+    /// (connecting at startup, seeding) it uses the app registration. API-key callers are refused unless
+    /// <c>Dataverse:AllowAppIdentity</c> is true, because the app identity sees more than any one person.
     /// </summary>
-    private static ServiceClient DataverseClient(IConfiguration config, Uri orgUrl, IServiceProvider? services)
+    private static ServiceClient DataverseClient(IConfiguration config, Uri orgUrl, IHttpContextAccessor? http)
     {
-        var app = DataverseConnection.ClientCredentialsTokenProvider(
-            Required(config, "Dataverse:TenantId"), Required(config, "Dataverse:ClientId"), Required(config, "Dataverse:ClientSecret"));
-        var allowApp = config.GetValue("Dataverse:AllowAppIdentity", !GatewayAuth.EntraEnabled(config));
+        var app = ConfidentialClientApplicationBuilder.Create(Required(config, "Dataverse:ClientId"))
+            .WithClientSecret(Required(config, "Dataverse:ClientSecret"))
+            .WithTenantId(Required(config, "Dataverse:TenantId"))
+            .Build();
+        var allowApp = config.GetValue("Dataverse:AllowAppIdentity", false);
+
+        async Task<string> AppToken(string scope) => (await app.AcquireTokenForClient([scope + "/.default"]).ExecuteAsync()).AccessToken;
 
         return new ServiceClient(orgUrl, async instanceUri =>
         {
-            var http = services?.GetService<IHttpContextAccessor>()?.HttpContext;
-            if (http is null) return await app(instanceUri);
-            var entraUser = http.User.HasClaim(c => c.Type is "oid" or "http://schemas.microsoft.com/identity/claims/objectidentifier");
-            if (entraUser
-                && http.RequestServices.GetService<ITokenAcquisition>() is { } tokens)
+            var resource = new Uri(instanceUri).GetLeftPart(UriPartial.Authority);
+            var context = http?.HttpContext;
+            if (context is null) return await AppToken(resource);
+
+            var entraUser = context.User.HasClaim(c => c.Type is "oid" or "http://schemas.microsoft.com/identity/claims/objectidentifier");
+            if (entraUser && context.RequestServices.GetService<ITokenAcquisition>() is { } tokens)
             {
-                var scope = new Uri(instanceUri).GetLeftPart(UriPartial.Authority) + "/user_impersonation";
-                return await tokens.GetAccessTokenForUserAsync([scope], user: http.User);
+                // MCP calls carry a bearer token (on-behalf-of); the pages use the signed-in session.
+                var scheme = context.Request.Path.StartsWithSegments("/mcp")
+                    ? JwtBearerDefaults.AuthenticationScheme
+                    : OpenIdConnectDefaults.AuthenticationScheme;
+                try
+                {
+                    return await tokens.GetAccessTokenForUserAsync([resource + "/user_impersonation"], authenticationScheme: scheme, user: context.User);
+                }
+                catch (MsalException e)
+                {
+                    throw new CrmUnavailableException("d365", e); // e.g. consent missing, or token cache lost on restart
+                }
             }
-            if (allowApp) return await app(instanceUri);
+            if (allowApp) return await AppToken(resource);
             throw new CrmUnavailableException("d365");
         }, useUniqueInstance: true);
     }

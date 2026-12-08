@@ -13,21 +13,6 @@
  └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Where each guarantee lives
-
-| Requirement | Code |
-|---|---|
-| BR1 only five tools | `src/Gateway/Tools/CaseTools.cs`; contract snapshot `tests/…/Integration/tools.snapshot.json` |
-| BR2 allow-list by construction | `src/Gateway.Domain/Model.cs`; adapters copy only these fields (`InMemoryCrm`, `DataverseAdapter`, `SalesforceAdapter` + typed DTOs) |
-| BR3 masking in one place | `src/Gateway.Domain/Masking.cs`, called from `CaseTools` and the audit log |
-| BR4 acts as the user | `src/Gateway/CrmSetup.cs` (OBO token per request for Dataverse) |
-| BR5 writes need approval | `src/Gateway.Domain/PendingAction.cs`, `src/Gateway/PendingActions/PendingActionService.cs`, `Pages/Approvals` |
-| BR6 write limits | `src/Gateway.Domain/Policy.cs` (one record per action, 20/hour, 2,000 chars, links stripped) |
-| BR7 untrusted content | `Untrusted` type in the model, serialised as `{"untrusted_content": …}`; tool descriptions and server instructions |
-| BR8 audit | `src/Gateway/Data/AuditLog.cs`, `GatewayDb.SaveChangesAsync` refuses updates and deletes |
-| BR9 roles | `Policy.Authorize` (first check), `GatewayAuth` (role claims), page policies |
-| BR10 one gateway, two CRMs | `CrmId` prefixes, `CrmRouter` fan-out, `ICrmAdapter` |
-
 ## Decisions
 
 1. **Guardrails are code at the tool boundary, never a prompt.** `Policy` and `Masking` are pure functions with

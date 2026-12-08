@@ -39,7 +39,7 @@ public sealed class ToolTests(GatewayFixture f)
         Assert.Equal(["d365", "sf"], customers.Select(c => c.GetProperty("crm").GetString()).Order());
         Assert.All(customers, c => Assert.Contains("•", c.GetProperty("phone").GetString()));
         Assert.All(customers, c => Assert.Contains("•", c.GetProperty("email").GetString()));
-        // Fields outside the canonical model never leave the gateway (BR2).
+        // Fields outside the canonical model never leave the gateway.
         Assert.DoesNotContain("street", r.Raw);
         Assert.DoesNotContain("iban", r.Raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("birth", r.Raw);
@@ -120,7 +120,8 @@ public sealed class ToolTests(GatewayFixture f)
         Assert.Empty(f.Crm("d365").WrittenTo(f.Crm("d365").LocalId("K002")));
 
         var entry = await f.WithDbAsync(db => db.Audit.OrderByDescending(a => a.Id).FirstAsync(a => a.Tool == "propose_note" && a.Decision == "pending"));
-        Assert.DoesNotContain("0472 55 12 90", entry.Arguments); // personal data masked in the audit log
+        Assert.DoesNotContain("0472 55 12 90", entry.Arguments); // a note's text isn't kept in the audit log, only its length
+        Assert.Contains("[46 characters]", entry.Arguments);
         Assert.Contains("approval_url", entry.ResultFields);
         Assert.NotEmpty(entry.CorrelationId);
     }

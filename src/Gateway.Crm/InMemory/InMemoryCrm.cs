@@ -4,11 +4,13 @@ using Gateway.Domain;
 namespace Gateway.Crm.InMemory;
 
 /// <summary>
-/// A demo CRM in memory, loaded from the seed set, so the whole gateway runs without keys (NF1).
+/// A demo CRM in memory, loaded from the seed set, so the whole gateway runs without keys.
 /// It stores raw records with fields the canonical model doesn't have, and maps like a real adapter.
 /// </summary>
 public sealed class InMemoryCrm : ICrmAdapter
 {
+    private static readonly HashSet<string> OpenStatuses = new(StringComparer.OrdinalIgnoreCase) { "New", "In progress", "On hold" };
+
     private readonly object _lock = new();
     private readonly Dictionary<string, SeedCustomer> _customers;
     private readonly Dictionary<string, SeedCase> _cases;
@@ -44,7 +46,7 @@ public sealed class InMemoryCrm : ICrmAdapter
     {
         if (!_customers.TryGetValue(customerId, out var customer)) return Task.FromResult<IReadOnlyList<Case>?>(null);
         IReadOnlyList<Case> open = _cases
-            .Where(kv => kv.Value.Customer == customer.SeedId && CaseStatus.Open.Contains(kv.Value.Status))
+            .Where(kv => kv.Value.Customer == customer.SeedId && OpenStatuses.Contains(kv.Value.Status))
             .OrderByDescending(kv => kv.Value.CreatedOn)
             .Select(kv => MapCase(kv.Key, kv.Value))
             .ToList();
@@ -94,7 +96,7 @@ public sealed class InMemoryCrm : ICrmAdapter
         }
     }
 
-    // Mapping: only canonical fields are copied. Street, IBAN, birth date and cost stay behind (BR2).
+    // Mapping: only canonical fields are copied. Street, IBAN, birth date and cost stay behind.
 
     private Customer MapCustomer(string id, SeedCustomer c) => new(
         $"{Prefix}:{id}",

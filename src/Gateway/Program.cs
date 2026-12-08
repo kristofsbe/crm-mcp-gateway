@@ -64,6 +64,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/", () => Results.Redirect("/approvals"));
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapMcp("/mcp").RequireAuthorization();
 app.MapRazorPages();
