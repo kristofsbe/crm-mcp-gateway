@@ -38,3 +38,15 @@ public static class CaseStatus
     public static readonly IReadOnlySet<string> Open = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "New", "In progress", "On hold" };
 }
+
+/// <summary>
+/// Loads the seed set into a live CRM and removes it again. Implementations must be idempotent
+/// (seeding twice updates instead of duplicating) and touch only records they created.
+/// </summary>
+public interface ICrmSeeder
+{
+    Task<SeedReport> SeedAsync(SeedData.SeedSet seed, CancellationToken ct);
+    Task<SeedReport> UnseedAsync(SeedData.SeedSet seed, CancellationToken ct);
+}
+
+public sealed record SeedReport(int Created, int Updated, int Deleted);

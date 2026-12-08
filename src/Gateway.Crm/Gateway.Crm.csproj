@@ -5,6 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.PowerPlatform.Dataverse.Client" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="SeedData\seed.json" LogicalName="Gateway.Crm.SeedData.seed.json" />
   </ItemGroup>
 
