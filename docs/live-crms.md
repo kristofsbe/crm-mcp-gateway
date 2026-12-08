@@ -33,6 +33,11 @@ permission set are metadata in `infra/salesforce/`, deployed with `sf` to the ad
 Mapping: Contact (+ Account.Name) → Customer · Case → Case · CaseComment (`IsPublished = false`) → note ·
 Task with `WhatId` = case → follow-up. `CreatedDate` is the seed time (setting it needs "Set Audit Fields").
 
+**Licence limit (found live, 2026-12-08):** the shared integration user has the *Salesforce Integration* licence,
+which has no access to activities (Task) and, without Email-to-Case, none to EmailMessage. The adapter checks the
+global describe once and then falls back to internal case comments: a follow-up becomes
+`Follow-up due yyyy-MM-dd: subject`, and seeded task and email history becomes comments (subject, blank line, body).
+
 ## Dynamics 365 Customer Service (Dataverse)
 
 The gateway calls Dataverse **as the signed-in user** (Entra on-behalf-of), so Dataverse security roles and business
@@ -62,9 +67,8 @@ the publisher *Calora (demo)* (`calora`, prefix `cal`, option value prefix 10000
 `CrmMcpGateway`, and the Yes/No column `cal_vulnerable` on Contact.
 
 ```bash
-set -a; . ~/.config/ai-demos/.env; set +a
-dotnet run --project src/Gateway -- seed --live d365     # or sf; idempotent
-dotnet run --project src/Gateway -- unseed --live d365   # removes only seeded records
+dotnet run --project src/Gateway -- seed --live d365 --env-file ~/.config/ai-demos/.env     # or sf; idempotent
+dotnet run --project src/Gateway -- unseed --live d365 --env-file ~/.config/ai-demos/.env   # removes only seeded records
 ```
 
 API-key callers are refused by Dataverse mode unless `Dataverse__AllowAppIdentity=true`, because the app user sees

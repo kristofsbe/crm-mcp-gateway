@@ -37,7 +37,15 @@ public sealed class SalesforceAdapterTests : IDisposable
         _server.Given(Request.Create().WithPath("/services/oauth2/token").UsingPost())
             .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBody(_ =>
                 $$"""{"access_token":"tok{{++_tokens}}","instance_url":"{{_server.Url}}","id":"https://login.salesforce.com/id/00D/005","token_type":"Bearer","issued_at":"1765184400000","signature":"x"}"""));
+        Objects("Account", "Contact", "Case", "CaseComment", "Task", "EmailMessage");
     }
+
+    // The global describe: which objects the integration user can use. A later call overrides an earlier one.
+    private int _describePriority = 100;
+    private void Objects(params string[] names) =>
+        _server.Given(Request.Create().WithPath(Data + "/sobjects").UsingGet()).AtPriority(_describePriority--)
+            .RespondWith(Response.Create().WithHeader("Content-Type", "application/json")
+                .WithBody($$"""{"encoding":"UTF-8","maxBatchSize":200,"sobjects":[{{string.Join(",", names.Select(n => $$"""{"name":"{{n}}"}"""))}}]}"""));
 
     public void Dispose()
     {
@@ -413,5 +421,25 @@ public sealed class SalesforceAdapterTests : IDisposable
                     $"{Data}/sobjects/Contact/003Hn00000AbCdEIAV", $"{Data}/sobjects/Account/001Hn00000Acc01IAA" },
             Logged.Where(r => r.Method == "DELETE").Select(r => r.Path));
         Assert.All(Queried(), q => Assert.EndsWith("WHERE Gateway_Seed_Id__c != null", q));
+    }
+
+    [Fact]
+    public async Task Without_access_to_activities_a_follow_up_is_an_internal_comment()
+    {
+        // The Salesforce Integration licence has no Task or EmailMessage.
+        Objects("Account", "Contact", "Case", "CaseComment");
+        Creates("CaseComment", "00aHn00000Cmt02IAA");
+        Queries(("FROM Case WHERE Id", Records(CaseRecord(CaseId, "Working", "High", "2026-11-01T10:00:00.000+0000"))), ("FROM Contact WHERE Id", Records(Contact())));
+
+        var record = await _sf.AddTaskAsync(CaseId, "Call back", new DateOnly(2026, 12, 10), Guid.NewGuid(), Ct);
+        var detail = await _sf.GetCaseAsync(CaseId, Ct);
+
+        Assert.Equal("00aHn00000Cmt02IAA", record.Id);
+        var body = JsonDocument.Parse(Requests(Data + "/sobjects/CaseComment").Single().Body!).RootElement;
+        Assert.Equal("Follow-up due 2026-12-10: Call back", body.GetProperty("CommentBody").GetString());
+        Assert.False(body.GetProperty("IsPublished").GetBoolean());
+        Assert.Empty(Requests(Data + "/sobjects/Task"));
+        Assert.NotNull(detail);
+        Assert.DoesNotContain(Queried(), q => q.Contains("FROM Task", StringComparison.Ordinal) || q.Contains("FROM EmailMessage", StringComparison.Ordinal));
     }
 }

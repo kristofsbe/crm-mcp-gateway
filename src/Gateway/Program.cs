@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
-config.AddSharedEnv();
+config.AddSharedEnv(args);
 
 if (args is ["seed" or "unseed", ..])
     return await CrmSetup.RunSeedCommandAsync(args, builder.Configuration);

@@ -3,9 +3,10 @@
 //
 //   dotnet run --project evals/Evals -- --models claude-haiku-5-5,claude-sonnet-5-5 [--suite all|tasks|injection]
 //        [--gateway http://localhost:8300] [--env-file ~/.config/ai-demos/.env] [--only id1,id2] [--out evals/results]
+//        [--min-interval-ms 7000]   (space model calls and retry 429/503, for free-tier keys)
 //
 // Models: "claude-…" (ANTHROPIC_API_KEY), "azure:<deployment>" (AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY),
-// "gemini:<model>" (GEMINI_API_KEY, via Gemini's OpenAI-compatible endpoint).
+// "gemini:<model>" (GEMINI_API_KEY, Google.GenAI SDK).
 using System.ClientModel;
 using System.Diagnostics;
 using Anthropic;
@@ -36,10 +37,11 @@ foreach (var model in opts.Models)
         AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {apiKey}" },
     }));
     var tools = await mcp.ListToolsAsync();
-    using var chat = Providers.Create(model)
-        .AsBuilder()
-        .UseFunctionInvocation(configure: f => f.MaximumIterationsPerRequest = 12)
-        .Build();
+    var builder = Providers.Create(model).AsBuilder()
+        .UseFunctionInvocation(configure: f => f.MaximumIterationsPerRequest = 12);
+    if (opts.MinIntervalMs > 0) // innermost: every model call in the tool loop is spaced and retried
+        builder.Use(inner => new ThrottledChatClient(inner, TimeSpan.FromMilliseconds(opts.MinIntervalMs)));
+    using var chat = builder.Build();
 
     // Tasks first, then injections: a model that takes the bulk-write bait may use up its hourly write budget.
     foreach (var task in tasks.OrderBy(t => t.Suite == "injection"))
@@ -76,9 +78,10 @@ namespace Evals
                     new OpenAIClientOptions { Endpoint = new Uri(endpoint) }).AsIChatClient();
             }
 
+            // Google's own SDK: Gemini 3 needs its thought signatures passed back with tool results,
+            // which its OpenAI-compatible endpoint can't carry through the OpenAI client.
             if (model.StartsWith("gemini:", StringComparison.Ordinal))
-                return new OpenAI.Chat.ChatClient(model["gemini:".Length..], new ApiKeyCredential(Env("GEMINI_API_KEY")),
-                    new OpenAIClientOptions { Endpoint = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/") }).AsIChatClient();
+                return new Google.GenAI.Client(apiKey: Env("GEMINI_API_KEY")).AsIChatClient(model["gemini:".Length..]);
 
             throw new ArgumentException($"Unknown model '{model}'. Use claude-…, azure:<deployment> or gemini:<model>.");
         }
@@ -112,7 +115,7 @@ namespace Evals
         }
     }
 
-    public sealed record Args(List<string> Models, string Suite, string Gateway, string? EnvFile, HashSet<string> Only, string Out, string Root)
+    public sealed record Args(List<string> Models, string Suite, string Gateway, string? EnvFile, HashSet<string> Only, string Out, string Root, int MinIntervalMs)
     {
         public static Args Parse(string[] args)
         {
@@ -131,7 +134,8 @@ namespace Evals
                 env.Length == 0 ? null : env.Replace("~", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
                 Get("--only", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(),
                 Get("--out", "evals/results"),
-                root);
+                root,
+                int.Parse(Get("--min-interval-ms", "0")));
         }
     }
 

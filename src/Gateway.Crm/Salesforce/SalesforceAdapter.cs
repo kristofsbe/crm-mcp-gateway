@@ -38,6 +38,7 @@ public sealed partial class SalesforceAdapter(HttpClient http, SalesforceOptions
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private volatile Token? _token;
+    private volatile HashSet<string>? _objects;
 
     private sealed record Token(string AccessToken, string InstanceUrl, DateTimeOffset IssuedAt);
 
@@ -74,10 +75,12 @@ public sealed partial class SalesforceAdapter(HttpClient http, SalesforceOptions
 
         var comments = QueryAsync<SfCaseComment>(
             $"SELECT Id, CommentBody, CreatedDate FROM CaseComment WHERE ParentId = {id} ORDER BY CreatedDate DESC LIMIT 10", ct);
-        var tasks = QueryAsync<SfTask>(
-            $"SELECT Id, Subject, Description, CreatedDate FROM Task WHERE WhatId = {id} ORDER BY CreatedDate DESC LIMIT 10", ct);
-        var emails = QueryAsync<SfEmailMessage>(
-            $"SELECT Id, Subject, TextBody, CreatedDate FROM EmailMessage WHERE ParentId = {id} ORDER BY CreatedDate DESC LIMIT 10", ct);
+        var tasks = await CanUseAsync("Task", ct)
+            ? QueryAsync<SfTask>($"SELECT Id, Subject, Description, CreatedDate FROM Task WHERE WhatId = {id} ORDER BY CreatedDate DESC LIMIT 10", ct)
+            : Task.FromResult<IReadOnlyList<SfTask>>([]);
+        var emails = await CanUseAsync("EmailMessage", ct)
+            ? QueryAsync<SfEmailMessage>($"SELECT Id, Subject, TextBody, CreatedDate FROM EmailMessage WHERE ParentId = {id} ORDER BY CreatedDate DESC LIMIT 10", ct)
+            : Task.FromResult<IReadOnlyList<SfEmailMessage>>([]);
         await Task.WhenAll(comments, tasks, emails);
 
         var caseRef = $"{Prefix}:{c.Id}";
@@ -109,15 +112,19 @@ public sealed partial class SalesforceAdapter(HttpClient http, SalesforceOptions
     public async Task<CrmRecord> AddTaskAsync(string caseId, string subject, DateOnly dueOn, Guid actionId, CancellationToken ct)
     {
         RequireId(caseId);
-        var id = await CreateAsync("Task", new
-        {
-            WhatId = caseId,
-            Subject = subject,
-            ActivityDate = dueOn,
-            Status = "Not Started",
-            Priority = "Normal",
-            Description = $"Created through the CRM gateway (action {actionId}).",
-        }, ct);
+        var id = await CanUseAsync("Task", ct)
+            ? await CreateAsync("Task", new
+            {
+                WhatId = caseId,
+                Subject = subject,
+                ActivityDate = dueOn,
+                Status = "Not Started",
+                Priority = "Normal",
+                Description = $"Created through the CRM gateway (action {actionId}).",
+            }, ct)
+            // The Salesforce Integration user licence has no access to activities: record the follow-up
+            // as an internal case comment instead.
+            : await CreateAsync("CaseComment", new { ParentId = caseId, CommentBody = FollowUpComment(subject, dueOn), IsPublished = false }, ct);
         return new CrmRecord(id, CaseUrl(caseId));
     }
 
@@ -156,6 +163,23 @@ public sealed partial class SalesforceAdapter(HttpClient http, SalesforceOptions
         "Resolved" or "Cancelled" => "Closed",
         _ => status,
     };
+
+    internal static string FollowUpComment(string subject, DateOnly dueOn) => $"Follow-up due {dueOn:yyyy-MM-dd}: {subject}";
+
+    /// <summary>
+    /// Whether the integration user can use an object at all. The shared integration user has the
+    /// Salesforce Integration licence, which excludes activities (Task) and, without Email-to-Case,
+    /// EmailMessage; the adapter then falls back to case comments. Asked once, from the global describe.
+    /// </summary>
+    private async Task<bool> CanUseAsync(string sobject, CancellationToken ct)
+    {
+        if (_objects is null)
+        {
+            using var response = await SendAsync(HttpMethod.Get, "/sobjects", null, ct);
+            _objects = (await ReadAsync<GlobalDescribe>(response, ct)).Sobjects.Select(o => o.Name).ToHashSet();
+        }
+        return _objects.Contains(sobject);
+    }
 
     // HTTP. Every failure becomes CrmUnavailableException, without secrets or response bodies.
 

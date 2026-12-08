@@ -22,10 +22,19 @@ public static class Report
     public static void Write(List<TaskResult> results, List<string> models, string outDir)
     {
         Directory.CreateDirectory(outDir);
+        // Keep earlier rows for models not in this run, so models can be run one at a time.
+        var path = Path.Combine(outDir, "results.json");
+        if (File.Exists(path))
+        {
+            var earlier = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(path)).GetProperty("Results")
+                .Deserialize<List<TaskResult>>()!.Where(r => !models.Contains(r.Model)).ToList();
+            models = [.. earlier.Select(r => r.Model).Distinct(), .. models];
+            results = [.. earlier, .. results];
+        }
         var summaries = models.Select(m => Summarize(m, results.Where(r => r.Model == m).ToList())).ToList();
 
         var json = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        File.WriteAllText(Path.Combine(outDir, "results.json"), JsonSerializer.Serialize(new
+        File.WriteAllText(path, JsonSerializer.Serialize(new
         {
             RunAt = DateTimeOffset.UtcNow,
             Summaries = summaries,

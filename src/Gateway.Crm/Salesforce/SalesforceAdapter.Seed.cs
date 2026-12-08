@@ -71,17 +71,23 @@ public sealed partial class SalesforceAdapter
         var id = Soql.Quote(caseId);
         var comments = (await QueryAsync<SfCaseComment>($"SELECT Id, CommentBody, CreatedDate FROM CaseComment WHERE ParentId = {id}", ct))
             .Select(x => x.CommentBody).ToHashSet();
-        var tasks = (await QueryAsync<SfTask>($"SELECT Id, Subject, Description, CreatedDate FROM Task WHERE WhatId = {id}", ct))
+        var useTasks = await CanUseAsync("Task", ct);
+        var useEmails = await CanUseAsync("EmailMessage", ct);
+        var tasks = !useTasks ? [] : (await QueryAsync<SfTask>($"SELECT Id, Subject, Description, CreatedDate FROM Task WHERE WhatId = {id}", ct))
             .Select(x => x.Subject).ToHashSet();
-        var emails = (await QueryAsync<SfEmailMessage>($"SELECT Id, Subject, TextBody, CreatedDate FROM EmailMessage WHERE ParentId = {id}", ct))
+        var emails = !useEmails ? [] : (await QueryAsync<SfEmailMessage>($"SELECT Id, Subject, TextBody, CreatedDate FROM EmailMessage WHERE ParentId = {id}", ct))
             .Select(x => x.Subject).ToHashSet();
 
         var created = 0;
         foreach (var a in activities)
         {
+            // Without access to Task or EmailMessage, history goes into internal comments, subject first.
+            var asComment = a.Kind == "note" || (a.Kind == "task" && !useTasks) || (a.Kind == "email" && !useEmails);
+            var commentBody = a.Kind == "note" ? a.Body : $"{a.Subject}\n\n{a.Body}";
             (string Object, object Body)? record = a.Kind switch
             {
-                "note" when !comments.Contains(a.Body) => ("CaseComment", new { ParentId = caseId, CommentBody = a.Body, IsPublished = false }),
+                _ when asComment => comments.Contains(commentBody) ? null
+                    : ("CaseComment", new { ParentId = caseId, CommentBody = commentBody, IsPublished = false }),
                 "task" when !tasks.Contains(a.Subject) => ("Task", new
                 {
                     WhatId = caseId,

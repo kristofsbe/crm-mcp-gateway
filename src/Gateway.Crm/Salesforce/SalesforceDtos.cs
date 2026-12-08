@@ -13,6 +13,10 @@ internal sealed record TokenResponse(
 
 internal sealed record QueryResult<T>(IReadOnlyList<T> Records);
 
+internal sealed record GlobalDescribe(IReadOnlyList<SfObjectName> Sobjects);
+
+internal sealed record SfObjectName(string Name);
+
 /// <summary>The response to a create or an upsert. <c>Created</c> is false when an upsert updated.</summary>
 internal sealed record SaveResult(string Id, bool Created);
 

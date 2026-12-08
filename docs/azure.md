@@ -19,7 +19,8 @@ So about €0.15–0.20 a day while it exists (the managed identity and the budg
 
 ```bash
 azd auth login --use-device-code
-set -a; . ~/.config/ai-demos/.env; set +a   # azd reads the shared names below from the environment
+# azd reads the shared names below from the environment (values may contain spaces, so don't `source` the file)
+while IFS='=' read -r k v; do export "$k=$v"; done < <(grep -E '^[A-Z_]+=' ~/.config/ai-demos/.env)
 azd env new crm-mcp-gateway
 azd env set AZURE_LOCATION swedencentral
 azd env set BUDGET_EMAIL you@example.com
