@@ -1,0 +1,47 @@
+@page "/approvals/{id:guid?}"
+@model ApprovalsModel
+@{ ViewData["Title"] = "Approvals"; }
+<h1>Approvals</h1>
+<p class="muted">Changes your AI assistant proposed. Nothing reaches the CRM until you approve it. Proposals expire after 24 hours.</p>
+
+@if (Model.Message is not null) { <p class="flash">@Model.Message</p> }
+
+@if (Model.Actions.Count == 0) { <p>No proposals yet.</p> }
+
+@foreach (var a in Model.Actions)
+{
+    <article class="card @(a.Id == Model.Id ? "focus" : "")" id="a-@a.Id">
+        <div class="row">
+            <span class="badge @a.Status.ToString().ToLowerInvariant()">@a.Status</span>
+            <strong>@(a.Kind == WriteKind.Note ? "Add note" : "Create follow-up")</strong>
+            on <strong>@a.CaseNumber</strong> · @a.CaseTitle
+        </div>
+        <dl>
+            <dt>Customer</dt><dd>@a.CustomerName <span class="muted">(@a.CaseId)</span></dd>
+            @if (a.Kind == WriteKind.Note)
+            {
+                <dt>Note</dt><dd><pre>@a.Text</pre></dd>
+            }
+            else
+            {
+                <dt>Subject</dt><dd>@a.Subject</dd>
+                <dt>Due</dt><dd>@a.DueOn?.ToString("ddd d MMM yyyy")</dd>
+            }
+            <dt>Proposed</dt><dd>@a.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC · expires @a.ExpiresAt.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+            @if (a.Status == PendingStatus.Executed)
+            {
+                <dt>CRM record</dt>
+                <dd>@if (a.CrmRecordUrl is not null) { <a href="@a.CrmRecordUrl" target="_blank" rel="noopener">@a.CrmRecordId</a> } else { @a.CrmRecordId }</dd>
+            }
+            @if (a.Error is not null) { <dt>Error</dt><dd class="error">@a.Error</dd> }
+        </dl>
+        @if (a.Status == PendingStatus.Pending)
+        {
+            <form method="post" class="actions">
+                <input type="hidden" name="actionId" value="@a.Id">
+                <button type="submit" asp-page-handler="Approve">Approve and write</button>
+                <button type="submit" asp-page-handler="Reject" class="secondary">Reject</button>
+            </form>
+        }
+    </article>
+}

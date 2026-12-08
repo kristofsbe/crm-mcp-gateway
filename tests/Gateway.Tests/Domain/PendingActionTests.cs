@@ -47,6 +47,9 @@ public class PendingActionTests
     public void Decisions_are_final()
     {
         var a = NewAction();
+        Assert.Throws<InvalidOperationException>(() => a.MarkExecuted("rec-1", null, Now)); // not approved yet
+        a.Approve(Now);
+        Assert.Equal("This action is already approved.", a.CannotDecide(Lien, Now));
         a.MarkExecuted("rec-1", "https://crm.example/rec-1", Now);
         Assert.Equal(PendingStatus.Executed, a.Status);
         Assert.Equal("This action is already executed.", a.CannotDecide(Lien, Now));
@@ -61,6 +64,7 @@ public class PendingActionTests
         Assert.Throws<InvalidOperationException>(() => r.MarkExecuted("x", null, Now));
 
         var f = NewAction();
+        f.Approve(Now);
         f.MarkFailed("CRM unavailable", Now);
         Assert.Equal("CRM unavailable", f.Error);
         Assert.Throws<InvalidOperationException>(() => f.MarkExpired(Now));

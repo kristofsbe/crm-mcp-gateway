@@ -1,7 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Gateway.Domain;
 
 /// <summary>The whole tool surface (BR1), as data the policy can reason about.</summary>
-public abstract record ToolCall(string Tool, string RequiredRole);
+public abstract record ToolCall([property: JsonIgnore] string Tool, [property: JsonIgnore] string RequiredRole);
 
 public sealed record FindCustomer(string Query) : ToolCall("find_customer", Roles.CasesRead);
 

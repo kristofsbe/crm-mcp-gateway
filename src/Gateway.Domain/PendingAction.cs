@@ -1,10 +1,11 @@
 namespace Gateway.Domain;
 
-public enum PendingStatus { Pending, Executed, Rejected, Expired, Failed }
+public enum PendingStatus { Pending, Approved, Executed, Rejected, Expired, Failed }
 
 /// <summary>
 /// A proposed write waiting for a human (BR5). The rules live here; storage is EF Core.
-/// Pending → Executed | Failed (approved) · Pending → Rejected · Pending → Expired (after 24 h).
+/// Pending → Approved → Executed | Failed · Pending → Rejected · Pending → Expired (after 24 h).
+/// "Approved" is the claim on the write: whoever saves it first is the only one who writes.
 /// </summary>
 public sealed class PendingAction
 {
@@ -60,33 +61,35 @@ public sealed class PendingAction
     {
         if (caller.UserId != UserId) return "Only the person who proposed this action can decide on it.";
         if (!caller.Has(Roles.CasesProposeWrite)) return $"Deciding requires the {Roles.CasesProposeWrite} role.";
-        if (IsExpired(now)) return "This action has expired.";
+        if (IsExpired(now) || Status == PendingStatus.Expired) return "This action has expired.";
         if (Status != PendingStatus.Pending) return $"This action is already {Status.ToString().ToLowerInvariant()}.";
         return null;
     }
 
-    public void MarkExpired(DateTimeOffset now) => Decide(PendingStatus.Expired, now);
+    public void MarkExpired(DateTimeOffset now) => Move(PendingStatus.Pending, PendingStatus.Expired, now);
 
-    public void Reject(DateTimeOffset now) => Decide(PendingStatus.Rejected, now);
+    public void Reject(DateTimeOffset now) => Move(PendingStatus.Pending, PendingStatus.Rejected, now);
+
+    public void Approve(DateTimeOffset now) => Move(PendingStatus.Pending, PendingStatus.Approved, now);
 
     public void MarkExecuted(string recordId, string? recordUrl, DateTimeOffset now)
     {
-        Decide(PendingStatus.Executed, now);
+        Move(PendingStatus.Approved, PendingStatus.Executed, now);
         CrmRecordId = recordId;
         CrmRecordUrl = recordUrl;
     }
 
     public void MarkFailed(string error, DateTimeOffset now)
     {
-        Decide(PendingStatus.Failed, now);
+        Move(PendingStatus.Approved, PendingStatus.Failed, now);
         Error = error;
     }
 
-    private void Decide(PendingStatus status, DateTimeOffset now)
+    private void Move(PendingStatus from, PendingStatus to, DateTimeOffset now)
     {
-        if (Status != PendingStatus.Pending)
-            throw new InvalidOperationException($"Action {Id} is already {Status}.");
-        Status = status;
+        if (Status != from)
+            throw new InvalidOperationException($"Action {Id} is {Status}, not {from}.");
+        Status = to;
         DecidedAt = now;
     }
 }

@@ -6,6 +6,7 @@ services:
     ports:
       - "127.0.0.1:8300:8300"
     environment:
+      ASPNETCORE_ENVIRONMENT: Development   # loads the demo API keys from appsettings.Development.json
       ConnectionStrings__Gateway: "Server=sql;Database=Gateway;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Local-dev-only-1};TrustServerCertificate=true"
     depends_on:
       sql:

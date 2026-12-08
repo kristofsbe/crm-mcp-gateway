@@ -1,0 +1,40 @@
+@page "/audit"
+@model AuditModel
+@{ ViewData["Title"] = "Audit"; }
+<h1>Audit log</h1>
+<p class="muted">Every tool call and approval decision. Arguments are masked; results are recorded as field names only.</p>
+
+<form method="get" class="filters">
+    <input name="user" value="@Model.UserFilter" placeholder="User">
+    <select name="tool">
+        <option value="">All tools</option>
+        @foreach (var t in AuditModel.Tools)
+        {
+            <option value="@t" selected="@(t == Model.Tool)">@t</option>
+        }
+    </select>
+    <label><input type="checkbox" name="denied" value="true" checked="@Model.DeniedOnly"> Denied or failed only</label>
+    <button type="submit">Filter</button>
+</form>
+
+<table>
+    <thead>
+    <tr><th>When (UTC)</th><th>User</th><th>Tool</th><th>CRM</th><th>Decision</th><th>Arguments</th><th>Result fields</th><th>ms</th><th>Correlation</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var e in Model.Entries)
+    {
+        <tr class="@(e.Decision == "allowed" || e.Decision == "pending" ? "" : "denied")">
+            <td class="nowrap">@e.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+            <td>@e.UserId</td>
+            <td><code>@e.Tool</code></td>
+            <td>@e.Crm</td>
+            <td>@e.Decision</td>
+            <td><code class="small">@e.Arguments</code></td>
+            <td class="small fields">@e.ResultFields.Replace(",", ", ")</td>
+            <td class="num">@e.LatencyMs</td>
+            <td class="small muted">@e.CorrelationId[..Math.Min(8, e.CorrelationId.Length)]</td>
+        </tr>
+    }
+    </tbody>
+</table>

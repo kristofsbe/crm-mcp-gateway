@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · Calora CRM gateway</title>
+    <link rel="stylesheet" href="~/site.css" asp-append-version="true">
+</head>
+<body>
+<header>
+    <strong>Calora CRM gateway</strong>
+    <nav>
+        <a href="/approvals">Approvals</a>
+        <a href="/audit">Audit</a>
+    </nav>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <form method="post" action="/signout" class="who">
+            <span>@User.Identity.Name</span>
+            <button type="submit" class="link">Sign out</button>
+        </form>
+    }
+</header>
+<main>
+    @RenderBody()
+</main>
+</body>
+</html>
