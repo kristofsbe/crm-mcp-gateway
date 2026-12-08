@@ -4,4 +4,7 @@
     <Project Path="src/Gateway.Domain/Gateway.Domain.csproj" />
     <Project Path="src/Gateway/Gateway.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Gateway.Tests/Gateway.Tests.csproj" />
+  </Folder>
 </Solution>
