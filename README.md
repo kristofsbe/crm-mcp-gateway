@@ -101,4 +101,6 @@ More guides: live CRMs ([`docs/live-crms.md`](docs/live-crms.md)) · Azure with 
 
 HubSpot or other CRMs; any LLM in the gateway (no server-side summaries); customer-facing use, outbound email, deletes, and bulk operations; production hardening (private networking, WAF, multi-region — see [what production would add](docs/architecture.md#what-production-would-add)).
 
+**Related demos:** [support-triage](https://github.com/kristofsbe/support-triage) (inbound email triage, CRM-linked tickets, and grounded draft replies) and [claim-intake](https://github.com/kristofsbe/claim-intake) (warranty-claim document intake with OCR, source boxes, and human-review workflows) use the same fictional company, Calora Services.
+
 MIT licence. Built by Kristof Schockaert.
