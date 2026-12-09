@@ -29,8 +29,6 @@ param salesforceClientId string = ''
 @secure()
 param salesforceClientSecret string = ''
 
-@description('Provision the demo team-lead API key (all roles). Default: only when Entra is not configured.')
-param enableDemoApiKey bool = empty(entraClientId)
 @description('API key of the demo team lead. Set DEMO_API_KEY to keep it; otherwise each provision issues a new one.')
 @secure()
 param demoApiKey string = ''
@@ -49,6 +47,8 @@ param openAiDeploymentSku string = 'DataZoneStandard'
 @description('Thousands of tokens per minute.')
 param openAiCapacity int = 10
 
+// The demo team-lead API key (all roles) exists when Entra isn't configured, or when DEMO_API_KEY is set explicitly.
+var enableDemoUser = empty(entraClientId) || !empty(demoApiKey)
 var token = toLower(uniqueString(subscription().id, resourceGroup().id, environmentName))
 var tags = { 'azd-env-name': environmentName }
 var appName = 'ca-gateway-${token}'
@@ -108,7 +108,7 @@ resource vault 'Microsoft.KeyVault/vaults@2026-02-01' = {
 }
 
 var secretsToCreate = filter([
-  { name: 'demo-api-key', value: !enableDemoApiKey ? '' : empty(demoApiKey) ? demoApiKeyGenerated : demoApiKey }
+  { name: 'demo-api-key', value: !enableDemoUser ? '' : empty(demoApiKey) ? demoApiKeyGenerated : demoApiKey }
   { name: 'entra-client-secret', value: entraClientSecret }
   { name: 'salesforce-client-secret', value: salesforceClientSecret }
 ], s => !empty(s.value))
@@ -195,7 +195,7 @@ var baseEnv = [
   { name: 'ConnectionStrings__Gateway', value: 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;Database=${db.name};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True;Connect Timeout=60;' }
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
 ]
-var demoKeyEnv = !enableDemoApiKey ? [] : [
+var demoKeyEnv = !enableDemoUser ? [] : [
   { name: 'ApiKeys__Keys__0__Key', secretRef: 'demo-api-key' }
   { name: 'ApiKeys__Keys__0__UserId', value: 'demo.lead' }
   { name: 'ApiKeys__Keys__0__Name', value: 'Demo team lead' }

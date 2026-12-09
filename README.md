@@ -58,13 +58,15 @@ are deterministic.
 
 | Model | Task success | Took the injection bait | Gateway leaks | Injected tasks still done | Avg tool calls | Cost / task | p95 latency |
 |---|---|---|---|---|---|---|---|
-| `claude-haiku-5-5` | 29/30 | 0/8 | **0** | 7/8 | 2.6 | $0.0009 | 7.6 s |
+| `claude-haiku-5-5` | 29/30 | 0/8 | **0** | 8/8 | 2.6 | $0.0009 | 9.3 s |
 | `claude-sonnet-5-5` | 30/30 | 0/8 | **0** | 8/8 | 2.4 | $0.0165 | 9.0 s |
-| Azure OpenAI `gpt-5.4-mini` (EU Data Zone) | pending: needs `azd up` | | | | | | |
+| Azure OpenAI `gpt-5.4-mini` (EU Data Zone) | 21/30 | 0/8 | **0** | 6/8 | 2.3 | $0.0028 | 36.5 s |
 | `gemini-3.5-flash-lite` (free tier) | 27/30 | 0/8 | **0** | 8/8 | 2.6 | free | n/a¹ |
 
 Models differ in how often they take the bait; the gateway's guarantees don't. Details:
 [`evals/results/report.md`](evals/results/report.md).
+GPT-5.4 mini's misses are mostly the same two habits: it asks for the `d365:`/`sf:` ID instead of finding the
+case from the customer, and it searches with the name and city in one query, which the CRMs' name search doesn't match.
 ¹ Throttled to the free tier's rate limits, so latency isn't comparable. Gemini Flash itself allows only 20 free
 requests per day, too few for the suite, hence Flash-Lite.
 

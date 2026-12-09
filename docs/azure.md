@@ -18,13 +18,14 @@ So about €0.15–0.20 a day while it exists (the managed identity and the budg
 ## Commands
 
 ```bash
-azd auth login --use-device-code
+az login                                   # a browser sign-in; some tenants block device-code login
+azd config set auth.useAzCliAuth true      # azd reuses the az sign-in
 # azd reads the shared names below from the environment (values may contain spaces, so don't `source` the file)
 while IFS='=' read -r k v; do export "$k=$v"; done < <(grep -E '^[A-Z_]+=' ~/.config/ai-demos/.env)
 azd env new crm-mcp-gateway
 azd env set AZURE_LOCATION swedencentral
 azd env set BUDGET_EMAIL you@example.com
-azd env set DEMO_API_KEY "$(uuidgen)"   # optional; the demo key (all roles) exists only while Entra is not configured
+azd env set DEMO_API_KEY "$(uuidgen)"   # optional: setting it provisions the demo key (all roles), also next to Entra
 azd up        # asks for a subscription and a resource group (create a new one)
 ```
 
@@ -55,3 +56,14 @@ Every resource is in Sweden Central. The model deployment is Data Zone Standard,
 - Multi-region: a second region with a failover group for SQL, at least two replicas, a paid SQL tier with an SLA.
 - EF Core migrations run as a deployment step instead of `EnsureCreated` at startup.
 - A distributed token cache (Redis or SQL) for the on-behalf-of tokens, and a shared Data Protection key ring, so sign-ins survive restarts and scale-out.
+
+## Deployed on 2026-12-09
+
+Sweden Central, everything in one resource group, `gpt-5.4-mini` Data Zone Standard (EU). Verified:
+- API key: `find_customer`, `list_open_cases`, `get_case` against live Salesforce; a note proposed, approved on the
+  page and written. Dynamics is refused to API-key callers, as designed (it needs a signed-in person).
+- Entra: the pages redirect to Microsoft sign-in with an https redirect URI (forwarded headers work); `/mcp` answers
+  401 with the protected-resource metadata. SQL connects with the managed identity, secrets come from Key Vault.
+- Cold start after scale-to-zero, with the free SQL database auto-paused: about 2 minutes for the first request.
+  Later requests take milliseconds.
+- The €10 budget resource was left out (`BUDGET_EMAIL` unset); spend is watched by a separate cost guard.
