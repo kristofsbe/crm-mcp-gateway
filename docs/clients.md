@@ -8,7 +8,9 @@ The MCP endpoint is `http://localhost:8300/mcp` locally (Streamable HTTP, statel
 | **Entra ID** | OAuth 2.1; a 401 points to `/.well-known/oauth-protected-resource/mcp`, which names Entra as authorization server, `api://<client-id>` as resource and `api://<client-id>/Cases.Access` as scope. App roles arrive in the token; Dataverse is then called on behalf of that person. | Clients that sign in with a pre-registered client (Entra has no dynamic client registration) |
 | **API key** | `Authorization: Bearer <key>`; each key maps to a user and roles in configuration (Key Vault in Azure) | Any client that can send a header; local demos; evals |
 
-Status per client (update the dates when verified):
+For a local walkthrough without a model, start the [Compose stack and scripted client](../README.md#run-the-same-case-locally).
+
+## Client verification
 
 | Client | API key | Entra |
 |---|---|---|
