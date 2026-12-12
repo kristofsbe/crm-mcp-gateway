@@ -68,20 +68,8 @@ public sealed class PendingActionService(
     public async Task<string?> ApproveAsync(Guid id, Caller caller, CancellationToken ct)
     {
         var started = Stopwatch.GetTimestamp();
-        var (action, problem) = await LoadForDecisionAsync(id, caller, "approve_action", started, ct);
+        var (action, problem) = await DecideAsync(id, caller, approve: true, started, ct);
         if (action is null) return problem;
-
-        var now = clock.GetUtcNow();
-        action.Approve(now);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await AuditDecisionAsync(caller, "approve_action", id, "denied: already being handled", action.CaseId, started);
-            return "This action is already being handled.";
-        }
 
         // The action is claimed: finish the write and record the outcome even if the browser goes away.
         CrmId.TryParse(action.CaseId, out var caseId);
@@ -115,32 +103,46 @@ public sealed class PendingActionService(
     public async Task<string?> RejectAsync(Guid id, Caller caller, CancellationToken ct)
     {
         var started = Stopwatch.GetTimestamp();
-        var (action, problem) = await LoadForDecisionAsync(id, caller, "reject_action", started, ct);
+        var (action, problem) = await DecideAsync(id, caller, approve: false, started, ct);
         if (action is null) return problem;
-        action.Reject(clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
         await AuditDecisionAsync(caller, "reject_action", id, "allowed", action.CaseId, started);
         return null;
     }
 
-    private async Task<(PendingAction? Action, string? Problem)> LoadForDecisionAsync(
-        Guid id, Caller caller, string tool, long started, CancellationToken ct)
+    private async Task<(PendingAction? Action, string? Problem)> DecideAsync(
+        Guid id, Caller caller, bool approve, long started, CancellationToken ct)
     {
         var action = await FindAsync(id, ct);
         if (action is null) return (null, "Action not found.");
 
+        var tool = approve ? "approve_action" : "reject_action";
         var now = clock.GetUtcNow();
-        if (action.IsExpired(now) && action.UserId == caller.UserId)
+        var problem = action.CannotDecide(caller, now);
+        if (problem is null)
+        {
+            if (approve) action.Approve(now);
+            else action.Reject(now);
+        }
+        else if (action.IsExpired(now) && action.UserId == caller.UserId)
         {
             action.MarkExpired(now);
+        }
+
+        try
+        {
             await db.SaveChangesAsync(ct);
         }
-        if (action.CannotDecide(caller, now) is { } problem)
+        catch (DbUpdateConcurrencyException)
         {
-            await AuditDecisionAsync(caller, tool, id, $"denied: {problem}", action.CaseId, started);
-            return (null, problem);
+            // AuditLog shares this context. Don't retry the losing update when saving the denial.
+            db.Entry(action).State = EntityState.Detached;
+            await AuditDecisionAsync(caller, tool, id, "denied: already being handled", action.CaseId, started);
+            return (null, "This action is already being handled.");
         }
-        return (action, null);
+
+        if (problem is null) return (action, null);
+        await AuditDecisionAsync(caller, tool, id, $"denied: {problem}", action.CaseId, started);
+        return (null, problem);
     }
 
     private static bool NeedsSignIn(Exception? e)

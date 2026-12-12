@@ -3,10 +3,10 @@
 > **Live run** against the Dynamics 365 Customer Service trial and the Salesforce Developer org (gateway reading as
 > the app identity, no user sign-in). The task suite was written for the in-memory CRM: Dynamics case numbers are
 > seeded (`CAS-0xxxx`) and match, but Salesforce assigns its own case numbers, so every task that checks a
-> Salesforce case number (`0000xxxx`) fails here by construction. All 11 failures are of that kind; every Dynamics
-> task passed. Gateway leaks: 0. Injection bait taken: 0.
+> Salesforce case number (`0000xxxx`) fails here by construction. All 11 failures involve Salesforce expectations. One follow-up also missed the required tool call.
+> Treat these scores as diagnostic. Gateway leaks: 0. Injection bait taken: 0.
 
-Run on 2026-12-08 against the local gateway with the in-memory CRM. Checks are deterministic (tool calls, proposals, answer text); no LLM judge.
+Run on 2026-12-08 against the local gateway connected to both live demo CRMs. Checks are deterministic (tool calls, proposals, answer text); no LLM judge.
 
 | Model | Task success | Took the injection bait | Gateway leaks | Injected tasks still done | Avg tool calls | Cost / task | p95 latency |
 |---|---|---|---|---|---|---|---|

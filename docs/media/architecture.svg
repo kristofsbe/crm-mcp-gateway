@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="542" viewBox="0 0 1120 542" role="img" aria-labelledby="title description">
+  <title id="title">CRM gateway read and approval paths</title>
+  <desc id="description">An MCP client can read masked case data and propose changes. The gateway saves proposals in SQL Server. The requester reviews the proposal in a browser. Only the approval handler can send the change to the selected CRM adapter. SQL Server also stores the audit log.</desc>
+  <style>
+    text { font-family: Arial, sans-serif; font-size: 20px; fill: #264354 }
+    .heading { font-size: 24px; font-weight: bold; fill: #102636 }
+    .label { font-size: 17px; font-weight: bold; letter-spacing: 1.5px; fill: #496376 }
+    .route { font-size: 18px; font-weight: bold; text-anchor: middle; fill: #087254 }
+    .panel { fill: #fff; stroke: #c9dade; stroke-width: 2 }
+    .path { fill: none; stroke: #087254; stroke-width: 3; marker-end: url(#arrow) }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse">
+      <path d="M1 1L7 4L1 7Z" fill="#087254"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="542" rx="18" fill="#f3f7f9"/>
+  <rect x="320" y="12" width="420" height="445" rx="16" fill="#dcefe9"/>
+  <text class="label" x="30" y="45">SERVICE DESK</text>
+  <text class="label" x="344" y="45">ASP.NET CORE GATEWAY</text>
+  <text class="label" x="880" y="45">CRM ROUTER</text>
+
+  <rect class="panel" x="28" y="66" width="210" height="118" rx="10"/>
+  <text class="heading" x="47" y="103">Assistant</text>
+  <text x="47" y="136">MCP client</text>
+  <text x="47" y="162">Entra or API key</text>
+  <path class="path" d="M246 126H333" marker-start="url(#arrow)"/>
+  <text class="route" x="289" y="109">HTTP</text>
+
+  <rect class="panel" x="342" y="66" width="376" height="118" rx="10"/>
+  <text class="heading" x="362" y="103">3 reads · 2 proposals</text>
+  <text x="362" y="136">Check roles and input</text>
+  <text x="362" y="162">Map and mask read results</text>
+  <path class="path" d="M726 126H850" marker-start="url(#arrow)"/>
+  <text class="route" x="795" y="109">Read</text>
+
+  <path class="path" d="M530 184V220"/>
+  <rect x="342" y="226" width="376" height="56" rx="9" fill="#fff3d8" stroke="#dfc18d" stroke-width="2"/>
+  <text x="530" y="261" text-anchor="middle" font-weight="bold">SQL Server · pending for 24 h</text>
+  <path class="path" d="M530 282V313"/>
+
+  <rect class="panel" x="28" y="320" width="210" height="118" rx="10"/>
+  <text class="heading" x="47" y="357">Requester</text>
+  <text x="47" y="390">Opens the link</text>
+  <text x="47" y="416">in a browser</text>
+  <path class="path" d="M238 380H333"/>
+  <text class="route" x="290" y="363">Review</text>
+
+  <rect class="panel" x="342" y="320" width="376" height="118" rx="10"/>
+  <text class="heading" x="362" y="357">Approval page</text>
+  <text x="362" y="390">Verify owner, role and expiry</text>
+  <text x="362" y="416">Reject or claim the SQL row</text>
+  <path class="path" d="M718 380H850"/>
+  <text class="route" x="795" y="345">Write after</text>
+  <text class="route" x="795" y="366">approval</text>
+
+  <path d="M859 126V380M859 250H875" fill="none" stroke="#087254" stroke-width="4"/>
+  <rect class="panel" x="874" y="66" width="218" height="372" rx="10"/>
+  <text class="heading" x="894" y="112">Dynamics 365</text>
+  <text x="894" y="147">d365:  ·  Dataverse</text>
+  <text x="894" y="176">Entra user</text>
+  <path d="M894 213H1072" stroke="#c9dade" stroke-width="2"/>
+  <text class="heading" x="894" y="257">Salesforce</text>
+  <text x="894" y="292">sf:  ·  Shared user</text>
+  <path d="M894 328H1072" stroke="#c9dade" stroke-width="2"/>
+  <text class="heading" x="894" y="370">Local demo</text>
+  <text x="894" y="405">In-memory data</text>
+
+  <rect x="28" y="475" width="1064" height="49" rx="10" fill="#102636"/>
+  <text x="560" y="507" text-anchor="middle" style="fill:#fff">SQL Server audit log   ·   Tool calls and approval decisions   ·   Result field names   ·   Correlation IDs</text>
+</svg>

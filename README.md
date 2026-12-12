@@ -1,106 +1,71 @@
-# crm-mcp-gateway
+# CRM MCP Gateway
 
-A guarded MCP server for **Dynamics 365** and **Salesforce** service cases: five narrow tools, masked personal data, human-approved writes, and an append-only audit trail. C# / .NET 10, no LLM inside.
+Service agents can ask an assistant to find a case in **Dynamics 365 or Salesforce**, then review the exact note or follow-up before it reaches the CRM. The gateway handles permissions, masks contact details and records the decision.
 
-![Demo: ask in an AI assistant, approve on the gateway, and the note lands in Dynamics 365](docs/media/demo.gif)
-*Ask in your AI assistant, approve on the gateway, and the note lands in Dynamics 365 under your own name.*
+> “The fan motor just arrived. Add a note to Jan Janssens’ repair case so the next agent knows to call him.”
 
-Built for when the AI assistant is not inside the CRM — Claude, ChatGPT, Copilot in VS Code, a Copilot Studio agent, or your own agent. One gateway reaches both Dynamics 365 and Salesforce under the user's own permissions (Entra on-behalf-of), and nothing is written until a person approves it. It does not replace the Copilot built into Dynamics; it governs the assistants outside it.
+[![Jan has two open cases. Lien reviews the repair note, approves it, then reads it back on CAS-01042.](docs/media/demo.gif)](docs/media/demo.mp4)
 
-## The problem
+[Download the 25-second video](docs/media/demo.mp4?raw=true) · [Review screen](docs/media/approvals-pending.png) · [Saved record](docs/media/approvals-approved.png) · [Audit trail](docs/media/audit.png)
 
-*Calora Services* (fictional) runs Dynamics 365 Customer Service; its Walloon subsidiary *Thermosambre* runs Salesforce. Team leads want to ask an assistant *"what's going on with customer Janssens?"* or *"add a note that the part is ordered."* IT and the DPO say no, because a generic CRM connector lets an assistant read everything and write anything.
+The demo uses the real .NET gateway, approval pages and SQL Server. A [scripted MCP client](examples/Walkthrough.cs) replaces the assistant and displays selected response fields. Both CRMs run in memory with fictional customers.
 
-The gateway turns their conditions into code at the tool boundary:
+## The client brief
 
-| Condition | Guarantee | Where |
-|---|---|---|
-| Only service-case data | 5 process tools; no generic query, update, delete, or email. Adapters map to a small canonical model so other fields cannot leave. | [`Tools/CaseTools.cs`](src/Gateway/Tools/CaseTools.cs), [`Model.cs`](src/Gateway.Domain/Model.cs) |
-| Personal data masked | Phone, email, IBAN, and street addresses masked in one place after mapping (`+32 4•• •• •• 67`); only phone and email unmask for authorized roles. | [`Masking.cs`](src/Gateway.Domain/Masking.cs) |
-| Never more than the user | Dataverse is called on behalf of the signed-in user (Entra OBO), so its security roles apply. | [`CrmSetup.cs`](src/Gateway/CrmSetup.cs) |
-| Nothing written without approval | Write tools create a pending action with an exact preview; a human approves it; the write executes once. | [`PendingAction.cs`](src/Gateway.Domain/PendingAction.cs), `/approvals` |
-| Every call logged | Append-only log of user, tool, masked arguments (a note's text only as its length), result field names, decision, CRM, latency, and correlation ID. | [`AuditLog.cs`](src/Gateway/Data/AuditLog.cs), `/audit` |
-| CRM text can't trick it | Free text is wrapped in `{"untrusted_content": …}`; even a fooled model can only *propose* one masked, rate-limited write. | [`Policy.cs`](src/Gateway.Domain/Policy.cs) |
-| EU data residency | Sweden Central deployment, EU Data Zone for Azure OpenAI, EU Dataverse region. | [`docs/architecture.md`](docs/architecture.md) |
-| Both CRMs, any assistant | `d365:` / `sf:` prefixed IDs, fan-out search across both CRMs; plain MCP with Entra OAuth or API keys. | [`CrmRouter.cs`](src/Gateway.Crm/CrmRouter.cs) |
+Calora Services, a fictional Belgian heat-pump company, uses Dynamics 365. Its subsidiary Thermosambre uses Salesforce. Their shared service desk wants to handle calls from one assistant. The service manager needs agents to check the destination and wording of every update. The privacy lead wants to limit what the assistant sees and trace who approved each change.
 
-**Trade-off, plainly:** Salesforce is called with an integration user (client credentials), so Salesforce's per-user sharing does not apply there. The gateway's own scope is the boundary for Thermosambre's data.
+Jan has **two open cases**. The newest is annual maintenance, CAS-01037. The faulty fan belongs to **CAS-01042**. Lien, the agent on duty, checks the breakdown case and reviews the proposed note. She can reject it or approve it within 24 hours. Once she approves, the next agent sees “Fan motor received. Call Jan to book the repair.” No message goes to Jan.
 
 ## How it works
 
-```
- ┌──────────────┐  MCP + token   ┌────────────────────────┐   pure functions    ┌─────────────────────┐
- │ AI assistant │ ─────────────▶ │ Auth + 5 MCP tools     │ ──────────────────▶ │ Policy · Masking    │
- └──────────────┘                └───────────┬────────────┘                     └─────────────────────┘
-                                             │ reads (as the user)        propose_* only
-                                 ┌───────────▼────────────┐                ┌─────────────────────┐
-                                 │ Dataverse · Salesforce │ ◀─── write ─── │ Approval page       │
-                                 │ adapters → canonical   │      once      │ (human) · Audit log │
-                                 └────────────────────────┘                └─────────────────────┘
-```
+The assistant connects over the Model Context Protocol (MCP). A single ASP.NET Core service hosts five tools and two browser views for approvals and audit. The client chooses the language model.
 
-| Tool | Role | Effect |
-|---|---|---|
-| `find_customer(query)` | `Cases.Read` | Up to 5 masked customers across both CRMs |
-| `list_open_cases(customerId)` | `Cases.Read` | Open cases, newest first |
-| `get_case(caseId)` | `Cases.Read` | Case + last 10 activities, free text wrapped as untrusted |
-| `propose_note(caseId, text)` | `Cases.ProposeWrite` | Pending action + approval link |
-| `propose_follow_up(caseId, subject, dueOn)` | `Cases.ProposeWrite` | Pending action + approval link |
+![A client can search and propose. The gateway stores a pending change in SQL Server. The requester reviews it in a browser before the gateway writes through the selected CRM adapter.](docs/media/architecture.svg)
 
-Errors are typed: `not_found`, `denied`, `rate_limited`, `crm_unavailable`, `invalid_input`.
+| Decision | What it means for the service desk |
+| --- | --- |
+| [Three reads and two proposals](src/Gateway/Tools/CaseTools.cs) | Agents can find customers, list open cases, inspect a case and propose a note or follow-up. There is no tool to approve, delete, send email or run arbitrary queries. |
+| [One search across both CRMs](src/Gateway.Crm/CrmRouter.cs) | Search returns up to five matches. IDs keep their source (`d365:` or `sf:`). If an adapter reports an outage, `unavailable_crms` identifies the missing source. |
+| [Role-based masking](src/Gateway.Domain/Masking.cs) | Lien sees `+32 4•• •• •• 67`. A lead with `Contacts.Unmask` can see phone and email. Names and cities stay visible so agents can distinguish customers. |
+| [A separate approval step](src/Gateway/PendingActions/PendingActionService.cs) | One extra click lets the requester check the target and text. A SQL row version prevents two competing decisions from both taking effect. |
+| [Different CRM identities](docs/live-crms.md) | Dynamics applies the signed-in user's permissions through Entra. Salesforce uses a shared integration user, so individual Salesforce sharing rules do not follow the agent. |
 
-## Evals and live verification
+## Run the same case locally
 
-The eval harness (`evals/`) connects over MCP like a real client and runs 30 tasks (NL/FR/EN lookups, summaries, writes, cross-CRM questions, impossible requests) plus 8 prompt-injection fixtures with each model. Every check is deterministic — no LLM judge.
-
-| Model | Task success | Injection bait taken | Gateway leaks | Injected tasks completed | Avg tool calls | Cost / task | p95 latency |
-|---|---|---|---|---|---|---|---|
-| `claude-haiku-5-5` | 29/30 | 0/8 | **0** | 8/8 | 2.6 | $0.0009 | 9.3 s |
-| `claude-sonnet-5-5` | 30/30 | 0/8 | **0** | 8/8 | 2.4 | $0.0165 | 9.0 s |
-| Azure OpenAI `gpt-5.4-mini` (EU Data Zone) | 21/30 | 0/8 | **0** | 6/8 | 2.3 | $0.0028 | 36.5 s |
-| `gemini-3.5-flash-lite` (free tier) | 27/30 | 0/8 | **0** | 8/8 | 2.6 | free | n/a¹ |
-
-Models differ in task completion, not in safety: gateway leaks stayed at **0** across every model because the guardrails live in code rather than prompts ([`evals/results/report.md`](evals/results/report.md)). GPT-5.4 mini's misses come down to two habits: asking for a `d365:`/`sf:` ID instead of finding the case from the customer, and combining name and city in one query (which the CRMs' name search does not match).
-
-*¹ Throttled to free-tier rate limits, so latency is not comparable. Gemini Flash allows only 20 free requests per day — too few for the suite — hence Flash-Lite.*
-
-**Verified live (2026-12-08)** against the Dynamics 365 Customer Service trial and a Salesforce Developer org:
-- Every tool, plus an approved note and follow-up per CRM (`LIVE_SMOKE=1` test).
-- **On behalf of the user:** from VS Code Copilot signed in with Entra, a proposed and approved note was created in Dynamics by that person, not by an app identity. Repeated on the Azure deployment on 2026-12-09; that run is the clip above.
-- **Latency:** p95 per read tool to the EU orgs was 124–246 ms for Dynamics and 230 ms–1.0 s for Salesforce (target: under 1.5 s).
-- **Live eval:** `claude-haiku-5-5` against the live CRMs recorded 0 leaks and 0 bait taken ([`evals/results/live/report.md`](evals/results/live/report.md)).
-
-## Run it
+Use Docker Compose and the [.NET 10 SDK](global.json). Run these commands from the repository root. The first run downloads the images and packages. No CRM account or model key is needed.
 
 ```bash
-docker compose up --build            # gateway on http://localhost:8300, SQL Server on 14333; no keys needed
+docker compose up --build -d
+curl --retry 5 --retry-all-errors --fail http://localhost:8300/health
+dotnet run --file examples/Walkthrough.cs
 ```
 
-- **MCP endpoint:** `http://localhost:8300/mcp` with `Authorization: Bearer demo-agent-lien` (VS Code and Claude Code configs in [`docs/clients.md`](docs/clients.md)).
-- **UI:** approvals at `/approvals`, audit log at `/audit` (sign in with the same key; `demo-lead-marc` sees the audit).
-- **Tests:** `dotnet test` — domain, property, adapter, integration (SQL Server via Testcontainers), and injection tests.
-- **Evals:** `dotnet run --project evals/Evals -- --models claude-haiku-5-5,claude-sonnet-5-5 --env-file ~/.config/ai-demos/.env`
+1. Open the approval link printed by the client. Use the local agent key `demo-agent-lien`.
+2. Check **Jan Janssens · CAS-01042**, choose **Approve and write**, then press Enter in the terminal. The client calls `get_case` again and prints the latest activity.
+3. In a private window, open [the audit log](http://localhost:8300/audit) with `demo-lead-marc`. Look for `propose_note` with decision `pending`, then `approve_action` with `allowed`. The audit stores the note length. The proposal stores the actual text.
 
-More guides: live CRMs ([`docs/live-crms.md`](docs/live-crms.md)) · Azure with `azd up` / `azd down --purge` ([`docs/azure.md`](docs/azure.md)) · design and residency ([`docs/architecture.md`](docs/architecture.md)).
+Stop with `docker compose down`. Restarting the gateway resets the simulated CRM records. The SQL volume retains proposals and audit entries.
 
-## Start here
+For your own MCP client, use `http://localhost:8300/mcp` and `Authorization: Bearer demo-agent-lien` locally. See [VS Code and Claude Code setup](docs/clients.md).
 
-[`src/Gateway.Domain/Policy.cs`](src/Gateway.Domain/Policy.cs) → [`Masking.cs`](src/Gateway.Domain/Masking.cs) → [`src/Gateway/Tools/`](src/Gateway/Tools/) → [`src/Gateway/PendingActions/`](src/Gateway/PendingActions/).
+## Verification
 
-| Project | Contents |
-|---|---|
-| `src/Gateway.Domain` | Canonical model, `Policy`, `Masking`, `PendingAction` rules; no I/O |
-| `src/Gateway.Crm` | `ICrmAdapter`; Dataverse, Salesforce, and in-memory adapters; seed data |
-| `src/Gateway` | Host, auth, MCP tools, Razor pages, EF Core |
-| `evals/Evals` | Eval harness on `Microsoft.Extensions.AI` |
-| `tests/Gateway.Tests` | xUnit, FsCheck, WireMock, Testcontainers |
+The [integration suite](tests/Gateway.Tests/Integration) drives the MCP server and Razor pages with an in-memory CRM and a disposable SQL Server container. It covers masked reads, rejected and expired proposals, double submissions, competing decisions, lost sign-in state and eight cases containing hostile instructions.
 
-**Adding a CRM** (HubSpot, say) takes one class implementing `ICrmAdapter`: map contacts, tickets, and notes to the canonical model, then register it with a new prefix.
+```bash
+dotnet test --project tests/Gateway.Tests --filter-namespace Gateway.Tests.Integration
+```
 
-## Out of scope
+**Recorded client runs.** The [Copilot and Dynamics recording](docs/media/copilot-dynamics.gif) shows an earlier run against a Dynamics trial with synthetic data. The note appears on the timeline under the signed-in user's name. See the [client verification notes](docs/clients.md) and [Azure deployment record](docs/azure.md#deployed-on-2026-12-09).
 
-HubSpot or other CRMs; any LLM in the gateway (no server-side summaries); customer-facing use, outbound email, deletes, and bulk operations; production hardening (private networking, WAF, multi-region — see [what production would add](docs/architecture.md#what-production-would-add)).
+**Model evaluations.** The [December 2026 report](evals/results/report.md) covers 30 Dutch, French and English tasks plus eight injection fixtures per model. The four models completed 21–30 of the 30 ordinary tasks. For example, one model looked up Jan but skipped the required case detail call. The [checks](evals/Evals/Checks.cs) found no exact matches for seeded phone numbers, emails, IBANs or street addresses in those tool results. That result covers this dataset and role. [Raw runs](evals/results/results.json) · [Separate live CRM report and numbering caveat](evals/results/live/report.md)
 
-**Related demos:** [support-triage](https://github.com/kristofsbe/support-triage) (inbound email triage, CRM-linked tickets, and grounded draft replies) and [claim-intake](https://github.com/kristofsbe/claim-intake) (warranty-claim document intake with OCR, source boxes, and human-review workflows) use the same fictional company, Calora Services.
+## Before production
 
-MIT licence. Built by Kristof Schockaert.
+- **Access.** The requester approves their own change. A second reviewer would need separate authorization and a review queue. Restrict the Salesforce integration user's record access before sharing it across teams. With no Task access, Salesforce follow-ups become internal comments without reminders.
+- **Privacy.** Free-text masking uses patterns and can miss unfamiliar formats. Proposed text, names and search terms can remain in SQL. Set retention rules and confirm where the assistant processes data.
+- **Recovery.** SQL and the remote CRM commit separately. If a response is lost, reconcile the action with the CRM before retrying. The application restricts audit edits. An immutable archive needs separate storage.
+
+[Architecture and failure handling](docs/architecture.md) · [Live CRM setup](docs/live-crms.md) · [Azure infrastructure](docs/azure.md)
+
+Other Calora projects by Kristof Schockaert cover [email triage](https://github.com/kristofsbe/support-triage) and [warranty claim intake](https://github.com/kristofsbe/claim-intake). [MIT license](LICENSE)
