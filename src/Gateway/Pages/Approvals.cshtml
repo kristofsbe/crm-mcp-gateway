@@ -1,8 +1,8 @@
 @page "/approvals/{id:guid?}"
 @model ApprovalsModel
-@{ ViewData["Title"] = "Approvals"; }
+@{ ViewData["Title"] = "Approvals"; ViewData["MainClass"] = "approvals"; }
 <h1>Approvals</h1>
-<p class="muted">Changes your AI assistant proposed. Nothing reaches the CRM until you approve it. Proposals expire after 24 hours.</p>
+<p class="muted">Review the case and proposed change before writing to the CRM. Proposals expire after 24 hours.</p>
 
 @if (Model.Message is not null) { <p class="flash">@Model.Message</p> }
 
@@ -12,13 +12,12 @@
 {
     <article class="card @(a.Id == Model.Id ? "focus" : "")" id="a-@a.Id">
         <div class="row">
-            <span class="badge @a.Status.ToString().ToLowerInvariant()">@a.Status</span>
             <strong>@(a.Kind == WriteKind.Note ? "Add note" : "Create follow-up")</strong>
-            on <strong>@a.CaseNumber</strong> · @a.CaseTitle
+            <span class="badge @a.Status.ToString().ToLowerInvariant()">@a.Status</span>
         </div>
         <dl>
+            <dt>Case</dt><dd><strong>@a.CaseNumber</strong> · @a.CaseTitle</dd>
             <dt>Customer</dt><dd>@a.CustomerName</dd>
-            <dt>Case id</dt><dd class="muted small">@a.CaseId</dd>
             @if (a.Kind == WriteKind.Note)
             {
                 <dt>Note</dt><dd><pre>@a.Text</pre></dd>
@@ -28,7 +27,11 @@
                 <dt>Subject</dt><dd>@a.Subject</dd>
                 <dt>Due</dt><dd>@a.DueOn?.ToString("ddd d MMM yyyy")</dd>
             }
-            <dt>Proposed</dt><dd>@a.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC · expires @a.ExpiresAt.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+            <dt>Case ID</dt><dd class="muted small">@a.CaseId</dd>
+            <dt>Proposed</dt><dd class="muted small">
+                @a.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC
+                @if (a.Status == PendingStatus.Pending) { <span> · expires @a.ExpiresAt.ToString("yyyy-MM-dd HH:mm") UTC</span> }
+            </dd>
             @if (a.Status == PendingStatus.Executed)
             {
                 <dt>CRM record</dt>
