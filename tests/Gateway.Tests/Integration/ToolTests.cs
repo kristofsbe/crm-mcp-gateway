@@ -3,6 +3,7 @@ using Gateway.Data;
 using Gateway.Domain;
 using Gateway.PendingActions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Gateway.Tests.Integration.GatewayFixture;
 
 namespace Gateway.Tests.Integration;
@@ -143,6 +144,36 @@ public sealed class ToolTests(GatewayFixture f)
         var action = await f.WithDbAsync(db => db.PendingActions.SingleAsync(a => a.Id == id));
         Assert.Equal(PendingStatus.Executed, action.Status);
         Assert.Equal(id.ToString(), action.CrmRecordId);
+    }
+
+    [Theory]
+    [InlineData("approve_action")]
+    [InlineData("reject_action")]
+    public async Task A_competing_decision_is_denied_and_audited(string tool)
+    {
+        await using var client = await f.ClientAsync(Agent);
+        var caseId = D365("K001");
+        var text = $"Competing {tool}";
+        var proposal = await client.CallAsync("propose_note", new { caseId, text });
+        var id = proposal.Json.GetProperty("action_id").GetGuid();
+
+        // Both requests read Pending. Let the other request commit first, without timing a race.
+        await using var scope = f.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GatewayDb>();
+        var pending = scope.ServiceProvider.GetRequiredService<PendingActionService>();
+        await db.PendingActions.SingleAsync(a => a.Id == id, TestContext.Current.CancellationToken);
+        Assert.Null(await f.WithServiceAsync<PendingActionService, string?>(s => s.ApproveAsync(id, Lien, default)));
+
+        var problem = tool == "approve_action"
+            ? await pending.ApproveAsync(id, Lien, TestContext.Current.CancellationToken)
+            : await pending.RejectAsync(id, Lien, TestContext.Current.CancellationToken);
+
+        Assert.Equal("This action is already being handled.", problem);
+        Assert.Single(f.Crm("d365").WrittenTo(f.Crm("d365").LocalId("K001")), a => a.Body == text);
+        var decisions = await f.WithDbAsync(d => d.Audit.Where(a => a.UserId == Lien.UserId)
+            .OrderByDescending(a => a.Id).Take(2).Select(a => new { a.Tool, a.Decision }).ToListAsync());
+        Assert.Equal([(tool, "denied: already being handled"), ("approve_action", "allowed")],
+            decisions.Select(a => (a.Tool, a.Decision)));
     }
 
     [Fact]
