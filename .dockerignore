@@ -5,3 +5,6 @@ tests/
 evals/
 docs/
 infra/
+.azure/
+.env
+examples/
